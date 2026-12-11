@@ -21,7 +21,6 @@ function getScrollbarWidth() {
 function handleGlobalEscape(e) {
 	if (e.key !== "Escape" || modalStack.length === 0) return;
 
-	// Find the topmost modal that has an onEscape handler
 	const topModal = modalStack[modalStack.length - 1];
 	if (topModal && typeof topModal.onEscape === "function") {
 		e.preventDefault();
@@ -72,7 +71,6 @@ function releaseScrollLock() {
  * @returns {Function} unregister function
  */
 export function registerModal({ id, onEscape, lockScroll = true }) {
-	// Remove any existing entry with the same id
 	modalStack = modalStack.filter((m) => m.id !== id);
 
 	const wasEmpty = modalStack.length === 0;

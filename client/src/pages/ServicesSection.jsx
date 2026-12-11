@@ -32,7 +32,6 @@ const fallbackGradients = [
 	"from-purple-500 to-rose-500",
 ];
 
-/* ------------------------------------------------------------------ */
 
 const ServicePanel = ({ service, index, active, onActivate }) => {
 	const url = `/services/${service.slug || service.id}`;
@@ -193,7 +192,6 @@ const RoundButton = ({ direction, onClick, disabled }) => {
 	);
 };
 
-/* ------------------------------------------------------------------ */
 
 const ServicesSection = () => {
 	const reduce = useReducedMotion();

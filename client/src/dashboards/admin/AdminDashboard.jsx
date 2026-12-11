@@ -429,7 +429,6 @@ export default function AdminDashboard() {
 
 			{/* Main Workspace */}
 			<main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-				{/* -------------------- 1. OVERVIEW -------------------- */}
 				{activeTab === "overview" && (
 					<div className="space-y-6">
 						<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -693,7 +692,6 @@ export default function AdminDashboard() {
 					</div>
 				)}
 
-				{/* -------------------- 2. PROVIDERS -------------------- */}
 				{activeTab === "providers" && (
 					<div className="space-y-6">
 						<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -878,7 +876,6 @@ export default function AdminDashboard() {
 					</div>
 				)}
 
-				{/* -------------------- 3. DISPUTES -------------------- */}
 				{activeTab === "disputes" && (
 					<div className="space-y-6">
 						<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1041,7 +1038,6 @@ export default function AdminDashboard() {
 					</div>
 				)}
 
-				{/* -------------------- 4. SETTINGS -------------------- */}
 				{activeTab === "settings" && (
 					<div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 						<div className="lg:col-span-7 p-6 rounded-2xl bg-[#110a22] border border-white/[0.07] space-y-6">
@@ -1187,7 +1183,6 @@ export default function AdminDashboard() {
 					</div>
 				)}
 
-				{/* -------------------- 5. SUPPORT & MODERATION -------------------- */}
 				{activeTab === "support" && (
 					<SupportModerationQueue
 						user={user}
@@ -1196,7 +1191,6 @@ export default function AdminDashboard() {
 				)}
 			</main>
 
-			{/* ================= MODALS ================= */}
 
 			{/* 1. Inspect Provider Modal */}
 			<AnimatePresence>

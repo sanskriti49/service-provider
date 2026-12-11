@@ -37,7 +37,6 @@ export function useModal({
 		onSubmitRef.current = onSubmit;
 	});
 
-	// Register with modalStack for Escape management & scroll locking
 	useEffect(() => {
 		if (!isOpen) return;
 
@@ -56,7 +55,6 @@ export function useModal({
 		};
 	}, [isOpen, modalId, lockScroll]);
 
-	// Optional Ctrl+Enter submission for modal forms
 	useEffect(() => {
 		if (!isOpen || !submitOnCtrlEnter) return;
 

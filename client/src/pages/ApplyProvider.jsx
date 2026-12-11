@@ -161,7 +161,6 @@ const hoursSpan = (a) => {
 	};
 };
 
-/* ---------- shared styles ---------- */
 
 const focusRing =
 	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2";
@@ -182,7 +181,6 @@ const css = `
 }
 `;
 
-/* ---------- building blocks ---------- */
 
 function Group({ title, hint, children }) {
 	return (
@@ -375,7 +373,6 @@ function UploadSlot({
 	);
 }
 
-/* ---------- the slip: the live provider pass ---------- */
 
 function Stamp({ tone, children, reduceMotion }) {
 	const styles = {
@@ -592,7 +589,6 @@ function Tally({ current, successData, onGo, reduceMotion }) {
 	);
 }
 
-/* ---------- page ---------- */
 
 export default function ApplyProvider() {
 	const { user } = useAuth();
@@ -926,7 +922,6 @@ export default function ApplyProvider() {
 
 			{/* Main Centered Framed Card Container */}
 			<div className="max-w-7xl mx-auto rounded-[2rem] overflow-hidden border border-slate-200/90 shadow-2xl shadow-purple-950/10 grid lg:grid-cols-[minmax(360px,440px)_1fr] bg-white">
-				{/* ---------- Left: the bill book pad ---------- */}
 				<aside className="bg-[#1E1240] px-6 py-8 sm:px-10 sm:py-12 lg:px-10 lg:py-14 text-white flex flex-col justify-between">
 					<div className="lg:sticky lg:top-28">
 						<span className="inline-block text-xs font-bold uppercase tracking-widest text-violet-300 mb-2">
@@ -955,7 +950,6 @@ export default function ApplyProvider() {
 					</div>
 				</aside>
 
-				{/* ---------- Right: the sheet ---------- */}
 				<main className="relative bg-[#FAF9FD] px-6 py-8 sm:pl-16 sm:pr-10 lg:pl-20 lg:pr-14 lg:py-12">
 					{/* Red margin guide line */}
 					<div
@@ -1072,7 +1066,6 @@ export default function ApplyProvider() {
 									transition={{ duration: 0.2 }}
 									className="space-y-7"
 								>
-									{/* ---- Step 1 ---- */}
 									{step === 1 && (
 										<>
 											<Group>
@@ -1180,7 +1173,6 @@ export default function ApplyProvider() {
 										</>
 									)}
 
-									{/* ---- Step 2 ---- */}
 									{step === 2 && (
 										<>
 											<Group title="Primary service">
@@ -1281,7 +1273,6 @@ export default function ApplyProvider() {
 										</>
 									)}
 
-									{/* ---- Step 3 ---- */}
 									{step === 3 && (
 										<>
 											<Group title="Working days">
@@ -1398,7 +1389,6 @@ export default function ApplyProvider() {
 										</>
 									)}
 
-									{/* ---- Step 4 ---- */}
 									{step === 4 && (
 										<>
 											<div className="flex items-start gap-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
@@ -1520,7 +1510,6 @@ export default function ApplyProvider() {
 									)}
 								</motion.div>
 
-								{/* ---- Form Footer Navigation ---- */}
 								<div className="mt-10 flex items-center justify-between gap-4 border-t border-slate-200 pt-6">
 									{step > 1 ? (
 										<button

@@ -14,9 +14,6 @@ import {
 import { motion, useScroll, useSpring, useReducedMotion } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
 
-/* ------------------------------------------------------------------ */
-/*  Mini "product" vignettes: each step shows what the user will see   */
-/* ------------------------------------------------------------------ */
 
 const Frame = ({ accent, children }) => (
 	<div className="relative w-full max-w-sm mx-auto">
@@ -154,7 +151,6 @@ const RateVignette = () => (
 	</div>
 );
 
-/* ------------------------------------------------------------------ */
 
 const steps = [
 	{

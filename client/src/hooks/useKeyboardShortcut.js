@@ -31,7 +31,6 @@ export function parseCombo(combo) {
 	const hasShift = parts.includes("shift");
 	const hasAlt = parts.includes("alt") || parts.includes("option");
 
-	// Key normalization
 	if (key === "esc") key = "escape";
 	if (key === "return") key = "enter";
 	if (key === "space") key = " ";
@@ -120,17 +119,14 @@ export function useKeyboardShortcut(combo, handler, options = {}) {
 		if (parsedCombos.length === 0) return;
 
 		const handleKeyDown = (e) => {
-			// Check modal stack: if modal is open and page shortcut requested ignore
 			if (ignoreWhenModalOpen && hasActiveModals()) {
 				return;
 			}
 
-			// Check input focus: if user is typing in input and shortcut didn't explicitly enable it
 			if (!enableInInputs && isTypingInInput(e)) {
 				return;
 			}
 
-			// Check if event matches any combo
 			const matched = parsedCombos.some((p) => matchesCombo(e, p));
 			if (matched) {
 				if (preventDefault) e.preventDefault();

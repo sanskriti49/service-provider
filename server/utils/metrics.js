@@ -1,15 +1,12 @@
 const client = require("prom-client");
 
-// Initialize Prometheus Register
 const register = new client.Registry();
 
-// Enable default system metrics collection (CPU, Memory, Event loop lag, Heap usage)
 client.collectDefaultMetrics({
 	register,
 	prefix: "taskgenie_",
 });
 
-// Custom HTTP Duration Histogram
 const httpRequestDurationSeconds = new client.Histogram({
 	name: "taskgenie_http_request_duration_seconds",
 	help: "Duration of HTTP requests in seconds",
@@ -18,7 +15,6 @@ const httpRequestDurationSeconds = new client.Histogram({
 	registers: [register],
 });
 
-// Custom HTTP Request Counter
 const httpRequestsTotal = new client.Counter({
 	name: "taskgenie_http_requests_total",
 	help: "Total number of HTTP requests made to TaskGenie API",
@@ -26,7 +22,6 @@ const httpRequestsTotal = new client.Counter({
 	registers: [register],
 });
 
-// Domain Metric: Bookings Activity Counter
 const bookingsTotal = new client.Counter({
 	name: "taskgenie_bookings_total",
 	help: "Total number of bookings partitioned by status transition",
@@ -34,7 +29,6 @@ const bookingsTotal = new client.Counter({
 	registers: [register],
 });
 
-// Domain Metric: Background Event Queue Counter
 const eventQueueJobsTotal = new client.Counter({
 	name: "taskgenie_event_queue_jobs_total",
 	help: "Total number of background worker jobs executed",
@@ -42,7 +36,6 @@ const eventQueueJobsTotal = new client.Counter({
 	registers: [register],
 });
 
-// Database Connection Pool Telemetry Gauges
 const dbPoolTotal = new client.Gauge({
 	name: "taskgenie_db_pool_total",
 	help: "Total connections currently open in the PostgreSQL pool",
@@ -75,7 +68,6 @@ function updatePoolMetrics(stats = {}) {
 	if (stats.waitingCount != null) dbPoolWaiting.set(stats.waitingCount);
 }
 
-// Express Middleware to observe HTTP latency and throughput
 function metricsMiddleware(req, res, next) {
 	if (req.path === "/metrics" || req.path.startsWith("/health")) {
 		return next();

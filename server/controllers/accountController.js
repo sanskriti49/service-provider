@@ -65,9 +65,6 @@ async function ensureAccountTables() {
 	}
 }
 
-// -------------------------------------------------------------
-// SAVED ADDRESSES
-// -------------------------------------------------------------
 
 async function getAddresses(req, res, next) {
 	try {
@@ -299,9 +296,6 @@ async function setDefaultAddress(req, res, next) {
 	}
 }
 
-// -------------------------------------------------------------
-// SAVED PAYMENT ACCOUNTS / METHODS
-// -------------------------------------------------------------
 
 async function getPaymentMethods(req, res, next) {
 	try {
@@ -509,9 +503,6 @@ async function setDefaultPaymentMethod(req, res, next) {
 	}
 }
 
-// -------------------------------------------------------------
-// USER / PLATFORM FEEDBACK
-// -------------------------------------------------------------
 
 async function submitFeedback(req, res, next) {
 	try {
@@ -563,7 +554,6 @@ async function submitFeedback(req, res, next) {
 			],
 		);
 
-		// Dispatch confirmation notification to customer
 		if (userId) {
 			try {
 				await db.query(

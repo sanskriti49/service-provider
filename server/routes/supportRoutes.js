@@ -19,9 +19,6 @@ function optionalAuth(req, res, next) {
 	return verifyToken(req, res, next);
 }
 
-/**
- * Self-healing table initialization
- */
 let tableInitialized = false;
 async function ensureSupportTable() {
 	if (tableInitialized) return;
@@ -74,11 +71,7 @@ async function ensureSupportTable() {
 	}
 }
 
-/**
- * Authorize ticket access for both reading and replying
- */
 function authorizeTicketAccess(req, ticket) {
-	// 1. Staff administrators have access
 	if (req.user && req.user.role === "admin") {
 		return { authorized: true, isStaff: true, senderName: req.user.name || "Support Staff", senderRole: "admin", senderId: req.user.id };
 	}
@@ -97,7 +90,6 @@ function authorizeTicketAccess(req, ticket) {
 		}
 	}
 
-	// 3. Guest with valid signed access token
 	const providedToken = req.headers["x-ticket-token"] || req.body?.token;
 	if (isValidTicketToken(providedToken, ticket.ticket_number, ticket.email)) {
 		return {
@@ -183,7 +175,6 @@ router.post("/tickets", optionalAuth, async (req, res, next) => {
 		if (!created) return res.status(500).json({ error: 'Unable to create ticket' });
 		const ticketToken = userId ? null : generateTicketToken(created.ticket_number, cleanEmail);
 
-		// If user is authenticated, dispatch in-app notification
 		if (userId && inserted) {
 			try {
 				await db.query(
@@ -259,7 +250,6 @@ router.get("/tickets/:ticketNumber", optionalAuth, async (req, res, next) => {
 		}
 		const ticket = ticketRes.rows[0];
 
-		// Authorize access
 		const auth = authorizeTicketAccess(req, ticket);
 		if (!auth.authorized) {
 			return res.status(403).json({
@@ -326,7 +316,6 @@ router.post("/tickets/:ticketNumber/reply", optionalAuth, async (req, res, next)
 		}
 		const ticket = ticketRes.rows[0];
 
-		// Authorize access
 		const auth = authorizeTicketAccess(req, ticket);
 		if (!auth.authorized) {
 			return res.status(403).json({
@@ -360,7 +349,6 @@ router.post("/tickets/:ticketNumber/reply", optionalAuth, async (req, res, next)
 		}
 		if (!reply) return res.status(500).json({ error: 'Unable to submit reply' });
 
-		// Notify assigned staff
 		if (ticket.assigned_to && inserted) {
 			try {
 				await db.query(

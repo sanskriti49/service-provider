@@ -14,9 +14,6 @@ import ReportDrawer from "./support/ReportDrawer";
 export default function SupportModerationQueue({ user, onUpdateOverview }) {
 	const [activeSubTab, setActiveSubTab] = useState("tickets"); // "tickets" | "reports"
 
-	// -------------------------------------------------------------
-	// Support Tickets State
-	// -------------------------------------------------------------
 	const [tickets, setTickets] = useState([]);
 	const [ticketCounts, setTicketCounts] = useState({
 		all: 0,
@@ -50,9 +47,6 @@ export default function SupportModerationQueue({ user, onUpdateOverview }) {
 	const [ticketResolutionNote, setTicketResolutionNote] = useState("");
 	const [showTicketResolveModal, setShowTicketResolveModal] = useState(false);
 
-	// -------------------------------------------------------------
-	// Chat Moderation Reports State
-	// -------------------------------------------------------------
 	const [reports, setReports] = useState([]);
 	const [reportCounts, setReportCounts] = useState({
 		all: 0,
@@ -93,9 +87,6 @@ export default function SupportModerationQueue({ user, onUpdateOverview }) {
 	const ticketsAbortRef = useRef(null);
 	const reportsAbortRef = useRef(null);
 
-	// -------------------------------------------------------------
-	// 1. Debounce Search Inputs
-	// -------------------------------------------------------------
 	useEffect(() => {
 		const timer = setTimeout(() => {
 			setDebouncedTicketSearch(ticketSearch);
@@ -110,9 +101,6 @@ export default function SupportModerationQueue({ user, onUpdateOverview }) {
 		return () => clearTimeout(timer);
 	}, [reportSearch]);
 
-	// -------------------------------------------------------------
-	// 2. Fetch Administrators
-	// -------------------------------------------------------------
 	useEffect(() => {
 		async function loadAdmins() {
 			try {
@@ -127,9 +115,6 @@ export default function SupportModerationQueue({ user, onUpdateOverview }) {
 		loadAdmins();
 	}, []);
 
-	// -------------------------------------------------------------
-	// 3. Fetch Support Tickets with Cancellation of Stale In-Flight
-	// -------------------------------------------------------------
 	const fetchTickets = useCallback(
 		async (page = 1) => {
 			if (ticketsAbortRef.current) {
@@ -177,9 +162,6 @@ export default function SupportModerationQueue({ user, onUpdateOverview }) {
 		]
 	);
 
-	// -------------------------------------------------------------
-	// 4. Fetch Moderation Reports with Cancellation of Stale In-Flight
-	// -------------------------------------------------------------
 	const fetchReports = useCallback(
 		async (page = 1) => {
 			if (reportsAbortRef.current) {

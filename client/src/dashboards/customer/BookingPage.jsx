@@ -27,9 +27,6 @@ import { getBookingAttempt, clearBookingAttempt } from "../../utils/bookingAttem
 import { useAuth } from "../../contexts/AuthContext";
 import { initialCustomerLocation, serviceLocation as normalizeLocation, editServiceAddress, validCoordinates, locationParams, bookingCoordinates, addressCandidates, reverseLocation, createRequestGuard, indiaDate } from "../../utils/serviceLocation";
 
-/* -------------------------------------------------------------------------- */
-/*  Pure helpers                                                              */
-/* -------------------------------------------------------------------------- */
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -158,9 +155,6 @@ const PERIODS = [
 const primaryBtn =
 	"bg-gradient-to-r from-violet-400 to-fuchsia-400 text-[#0d0b12] font-semibold hover:brightness-110 shadow-[0_6px_24px_-8px_rgba(167,139,250,0.7)] transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300";
 
-/* -------------------------------------------------------------------------- */
-/*  Building blocks                                                           */
-/* -------------------------------------------------------------------------- */
 
 function ProviderBlock({ provider, serviceName }) {
 	const photo =
@@ -433,9 +427,6 @@ function BookingSkeleton() {
 	);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Page                                                                      */
-/* -------------------------------------------------------------------------- */
 
 export default function BookingPage() {
 	const { customId } = useParams();
@@ -662,7 +653,6 @@ export default function BookingPage() {
   },()=>{if(request.current()){setIsLocating(false);toast.error("Location is blocked or unavailable. Search your address instead.");}},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
  };
 
-	/* ---- payment ---- */
 
 	const loadRazorpayScript = () =>
 		new Promise((resolve) => {

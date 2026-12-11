@@ -56,9 +56,6 @@ import Logo from "../../ui/Logo";
 import ScrollToTop from "../../ui/ScrollToTop";
 import ServiceIllustration from "../../ui/ServiceIllustration";
 
-/* -------------------------------------------------------------------------- */
-/*  Constants & helpers                                                       */
-/* -------------------------------------------------------------------------- */
 
 const formatCurrency = (n) => {
 	if (n === null || n === undefined || isNaN(n)) return "–";
@@ -215,9 +212,6 @@ function monthlySpend(bookings, months = 6) {
 const hasReview = (b) =>
 	Boolean(b.reviewed || b.has_review || b.review_id || b.rating);
 
-/* -------------------------------------------------------------------------- */
-/*  Motion: one orchestrated entrance for the overview                        */
-/* -------------------------------------------------------------------------- */
 
 const containerVariants = {
 	hidden: {},
@@ -228,9 +222,6 @@ const itemVariants = {
 	show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: "easeOut" } },
 };
 
-/* -------------------------------------------------------------------------- */
-/*  Sidebar                                                                   */
-/* -------------------------------------------------------------------------- */
 
 function NavItem({ to, icon: Icon, label, end = false, onClick, badge }) {
 	return (
@@ -433,9 +424,6 @@ function Sidebar({
 	);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Shell                                                                     */
-/* -------------------------------------------------------------------------- */
 
 export default function CustomerDashboard() {
 	const navigate = useNavigate();
@@ -640,9 +628,6 @@ export default function CustomerDashboard() {
 	);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Overview building blocks                                                  */
-/* -------------------------------------------------------------------------- */
 
 /** Four-step progress tracker for a live booking. */
 function ProgressTracker({ status }) {
@@ -833,9 +818,6 @@ function SectionHeader({ title, to, linkLabel }) {
 	);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Overview                                                                  */
-/* -------------------------------------------------------------------------- */
 
 function CustomerOverview({
 	user,

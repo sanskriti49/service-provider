@@ -8,9 +8,6 @@ import { useAuth } from "../../contexts/AuthContext";
 import ConfirmDialog from "../../ui/ConfirmDialog";
 import Logo from "../../ui/Logo";
 
-/* -------------------------------------------------------------------------- */
-/*  Helpers                                                                   */
-/* -------------------------------------------------------------------------- */
 
 const readStoredUser = () => {
 	try {
@@ -49,9 +46,6 @@ const itemVariants = {
 	show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" } },
 };
 
-/* -------------------------------------------------------------------------- */
-/*  Building blocks                                                           */
-/* -------------------------------------------------------------------------- */
 
 function Spinner() {
 	return (
@@ -152,9 +146,6 @@ function Actions({
 	);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Page                                                                      */
-/* -------------------------------------------------------------------------- */
 
 export default function CustomerSettings() {
 	const navigate = useNavigate();
@@ -222,7 +213,6 @@ export default function CustomerSettings() {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	/* ---- saving ---- */
 
 	/** Sends the saved values plus only the changes from the section being saved. */
 	const saveProfile = async (key, changes) => {
@@ -337,7 +327,6 @@ export default function CustomerSettings() {
 		);
 	};
 
-	/* ---- email ---- */
 
 	const cancelEmailChange = () => {
 		setEmailStep("view");
@@ -387,7 +376,6 @@ export default function CustomerSettings() {
 		}
 	};
 
-	/* ---- password ---- */
 
 	const isGoogle = Boolean(user.isGoogleUser);
 	const tooShort = newPassword.length > 0 && newPassword.length < 6;
@@ -417,7 +405,6 @@ export default function CustomerSettings() {
 		}
 	};
 
-	/* ---- sign out ---- */
 
 	const executeLogout = () => {
 		setShowLogoutConfirm(false);

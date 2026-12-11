@@ -199,9 +199,6 @@ const AUDIENCE_LABEL = {
 	provider: "For service providers",
 };
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
 
 const focusRing =
 	"focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600";
@@ -250,9 +247,6 @@ const ACTIONS = {
 	},
 };
 
-/* ------------------------------------------------------------------ */
-/*  Page                                                               */
-/* ------------------------------------------------------------------ */
 
 const HelpCenter = () => {
 	const navigate = useNavigate();
@@ -839,9 +833,6 @@ const HelpCenter = () => {
 	);
 };
 
-/* ------------------------------------------------------------------ */
-/*  Pieces                                                             */
-/* ------------------------------------------------------------------ */
 
 const TaskRow = ({ link }) => {
 	const className = `group block w-full px-6 py-3.5 text-left transition-colors hover:bg-violet-50/70 cursor-pointer ${rowFocusRing}`;

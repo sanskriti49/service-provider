@@ -4,9 +4,6 @@ const { ensureChatReportsTable } = require("../utils/chatService");
 const cache = require("../utils/cache");
 const kycStorage = require("../services/kycStorage");
 
-/**
- * Format 24h hour number to readable AM/PM label
- */
 function formatHourLabel(hour) {
 	const h = parseInt(hour, 10);
 	if (h === 0) return "12 AM";
@@ -14,13 +11,8 @@ function formatHourLabel(hour) {
 	return h > 12 ? `${h - 12} PM` : `${h} AM`;
 }
 
-/**
- * GET /api/admin/overview
- * Platform KPIs, Gross Revenue, Commission Earned, Peak Hours Distribution, and Location Breakdown
- */
 async function getOverviewStats(req, res, next) {
 	try {
-		// 1. Platform Settings for Commission Rate
 		let commissionPct = 15;
 		try {
 			const settingsRes = await db.query(
@@ -33,7 +25,6 @@ async function getOverviewStats(req, res, next) {
 			console.warn("Could not load commission settings, using default 15%:", settingsErr.message);
 		}
 
-		// 2. Revenue & Completed Bookings
 		const revQuery = `
 			SELECT 
 				COALESCE(SUM(CASE WHEN status = 'completed' THEN price ELSE 0 END), 0) AS total_gmv,
@@ -49,7 +40,6 @@ async function getOverviewStats(req, res, next) {
 		const totalGmv = parseFloat(revStats.total_gmv || 0);
 		const platformCommission = Math.round(totalGmv * (commissionPct / 100));
 
-		// 3. User & Provider Counts
 		const userQuery = `
 			SELECT 
 				COUNT(CASE WHEN role = 'customer' THEN 1 END) AS customer_count,
@@ -59,7 +49,6 @@ async function getOverviewStats(req, res, next) {
 		const userRes = await db.query(userQuery);
 		const userStats = userRes.rows[0] || {};
 
-		// 4. Provider Approval Breakdown
 		const provStatusQuery = `
 			SELECT 
 				COUNT(CASE WHEN COALESCE(status, 'approved') = 'approved' THEN 1 END) AS approved_count,
@@ -79,7 +68,6 @@ async function getOverviewStats(req, res, next) {
 			provStatusStats.approved_count = userStats.total_provider_count;
 		}
 
-		// 5. Peak Booking Hours Breakdown (aggregating start_time)
 		const peakHoursQuery = `
 			SELECT 
 				EXTRACT(HOUR FROM start_time::time) AS hour_val,
@@ -98,7 +86,6 @@ async function getOverviewStats(req, res, next) {
 				hourCounts[h] = parseInt(r.count, 10) || 0;
 			});
 
-			// Standard operational hours 7 AM to 10 PM
 			for (let h = 7; h <= 22; h++) {
 				peakHoursData.push({
 					hour: h,
@@ -117,7 +104,6 @@ async function getOverviewStats(req, res, next) {
 			];
 		}
 
-		// 6. Location Demand Breakdown (Heatmap / Top Cities)
 		const locationQuery = `
 			SELECT 
 				COALESCE(u.location, 'Unspecified') AS city,
@@ -146,7 +132,6 @@ async function getOverviewStats(req, res, next) {
 			];
 		}
 
-		// 7. Booking Status Distribution
 		const statusDistribution = {
 			completed: parseInt(revStats.completed_count, 10) || 0,
 			active: parseInt(revStats.active_count, 10) || 0,
@@ -154,7 +139,6 @@ async function getOverviewStats(req, res, next) {
 			no_show: parseInt(revStats.no_show_count, 10) || 0,
 		};
 
-		// 8. Disputes count
 		let activeDisputesCount = 0;
 		try {
 			const dispCountRes = await db.query(
@@ -165,7 +149,6 @@ async function getOverviewStats(req, res, next) {
 			activeDisputesCount = 0;
 		}
 
-		// 9. Open support tickets count
 		let openSupportTicketsCount = 0;
 		try {
 			await ensureSupportTable();
@@ -177,7 +160,6 @@ async function getOverviewStats(req, res, next) {
 			openSupportTicketsCount = 0;
 		}
 
-		// 10. Pending chat reports count
 		let pendingChatReportsCount = 0;
 		try {
 			await ensureChatReportsTable(db);
@@ -216,10 +198,6 @@ async function getOverviewStats(req, res, next) {
 	}
 }
 
-/**
- * GET /api/admin/providers
- * Query providers with status filtering, search and pagination
- */
 async function getProviders(req, res, next) {
 	try {
 		const { status = "all", search = "", page = 1, limit = 15 } = req.query;
@@ -242,7 +220,6 @@ async function getProviders(req, res, next) {
 
 		const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(" AND ")}` : "";
 
-		// Count
 		const countQuery = `
 			SELECT COUNT(*) AS total
 			FROM users u
@@ -252,7 +229,6 @@ async function getProviders(req, res, next) {
 		const countRes = await db.query(countQuery, params);
 		const total = parseInt(countRes.rows[0]?.total || 0, 10);
 
-		// Data
 		params.push(parseInt(limit, 10));
 		const limitIdx = params.length;
 		params.push(offset);
@@ -330,10 +306,6 @@ async function getProviders(req, res, next) {
 	}
 }
 
-/**
- * PUT /api/admin/providers/:id/status
- * Approve, reject, or suspend a provider
- */
 async function updateProviderStatus(req, res, next) {
 	try {
 		const providerId = req.params.id;
@@ -344,7 +316,6 @@ async function updateProviderStatus(req, res, next) {
 			return res.status(400).json({ error: `Invalid status. Allowed: ${validStatuses.join(", ")}` });
 		}
 
-		// Ensure provider exists
 		const userRes = await db.query(
 			"SELECT id, name, email FROM users WHERE (id::text = $1 OR custom_id = $1) AND role = 'provider'",
 			[providerId],
@@ -354,7 +325,6 @@ async function updateProviderStatus(req, res, next) {
 		}
 		const user = userRes.rows[0];
 
-		// Upsert provider status & sync KYC verification if approved
 		await db.query(
 			`UPDATE providers 
 			 SET status = $1::varchar,
@@ -366,7 +336,6 @@ async function updateProviderStatus(req, res, next) {
 			[status, rejection_reason, user.id],
 		);
 
-		// Send in-app notification to provider
 		const notificationTitle =
 			status === "approved"
 				? "Application Approved"
@@ -396,7 +365,6 @@ async function updateProviderStatus(req, res, next) {
 			console.warn("Could not dispatch provider status notification:", notifErr.message);
 		}
 
-		// Invalidate provider catalog caches
 		cache.delPattern("provider");
 
 		res.json({
@@ -410,10 +378,6 @@ async function updateProviderStatus(req, res, next) {
 	}
 }
 
-/**
- * PUT /api/admin/providers/:id/kyc
- * Explicitly verify or reject a provider's KYC documents & toggle Verified Pro badge
- */
 async function updateProviderKyc(req, res, next) {
 	try {
 		const providerId = req.params.id;
@@ -494,10 +458,6 @@ async function updateProviderKyc(req, res, next) {
 	}
 }
 
-/**
- * GET /api/admin/disputes
- * List disputes with joined customer, provider, and booking context
- */
 async function getDisputes(req, res, next) {
 	try {
 		const { status = "all", page = 1, limit = 10 } = req.query;
@@ -579,10 +539,6 @@ async function getDisputes(req, res, next) {
 	}
 }
 
-/**
- * POST /api/admin/disputes
- * Raise a dispute on a booking
- */
 async function createDispute(req, res, next) {
 	try {
 		const { booking_id, reason, details } = req.body;
@@ -592,7 +548,6 @@ async function createDispute(req, res, next) {
 			return res.status(400).json({ error: "booking_id and reason are required" });
 		}
 
-		// Lookup booking
 		const bRes = await db.query(
 			"SELECT booking_id, user_id, provider_id FROM bookings WHERE booking_id = $1",
 			[booking_id],
@@ -602,7 +557,6 @@ async function createDispute(req, res, next) {
 		}
 		const b = bRes.rows[0];
 
-		// Customer or Admin can raise dispute
 		const raisedBy = req.user.role === "admin" ? b.user_id : userId;
 
 		const insertRes = await db.query(
@@ -621,10 +575,6 @@ async function createDispute(req, res, next) {
 	}
 }
 
-/**
- * PUT /api/admin/disputes/:id/resolve
- * Resolve or dismiss dispute, optionally granting a refund
- */
 async function resolveDispute(req, res, next) {
     const { BookingError, lockBooking } = require("../utils/bookingLifecycle");
     const { paymentService } = require("./bookingController");
@@ -653,10 +603,6 @@ async function resolveDispute(req, res, next) {
     } finally { client.release(); }
 }
 
-/**
- * GET /api/admin/settings
- * Read platform settings
- */
 async function getSettings(req, res, next) {
 	try {
 		const result = await db.query("SELECT key, value, updated_at FROM platform_settings");
@@ -665,7 +611,6 @@ async function getSettings(req, res, next) {
 			settings[r.key] = r.value;
 		});
 
-		// Ensure defaults
 		if (!settings.commission_rate) {
 			settings.commission_rate = { percentage: 15, min_fee: 50 };
 		}
@@ -679,10 +624,6 @@ async function getSettings(req, res, next) {
 	}
 }
 
-/**
- * PUT /api/admin/settings
- * Update platform commission and operational settings
- */
 async function updateSettings(req, res, next) {
 	try {
 		const { commission_rate, cancellation_fee } = req.body;
@@ -716,10 +657,6 @@ async function updateSettings(req, res, next) {
 }
 
 
-/**
- * GET /api/admin/admins
- * List administrators for ticket/moderation assignment
- */
 async function getAdmins(req, res, next) {
 	try {
 		const resUsers = await db.query(
@@ -731,10 +668,6 @@ async function getAdmins(req, res, next) {
 	}
 }
 
-/**
- * GET /api/admin/support/tickets
- * Work queue: list support tickets with ownership, priority, and reply counts
- */
 async function getSupportTickets(req, res, next) {
 	try {
 		await ensureSupportTable();
@@ -848,10 +781,6 @@ async function getSupportTickets(req, res, next) {
 	}
 }
 
-/**
- * GET /api/admin/support/tickets/:id
- * Detailed ticket view with conversation thread (public & internal replies)
- */
 async function getSupportTicketById(req, res, next) {
 	try {
 		await ensureSupportTable();
@@ -903,10 +832,6 @@ async function getSupportTicketById(req, res, next) {
 	}
 }
 
-/**
- * PUT /api/admin/support/tickets/:id/assign
- * Set ownership / assign ticket to an administrator
- */
 async function assignSupportTicket(req, res, next) {
 	try {
 		await ensureSupportTable();
@@ -981,9 +906,6 @@ async function assignSupportTicket(req, res, next) {
 	}
 }
 
-/**
- * POST /api/admin/support/tickets/:id/replies
- */
 async function replySupportTicket(req, res, next) {
 	try {
 		await ensureSupportTable();
@@ -1064,10 +986,6 @@ async function replySupportTicket(req, res, next) {
 	}
 }
 
-/**
- * PUT /api/admin/support/tickets/:id/resolve
- * Track resolution with notes, timestamp, and resolver ID
- */
 async function resolveSupportTicket(req, res, next) {
 	try {
 		await ensureSupportTable();
@@ -1140,10 +1058,6 @@ async function resolveSupportTicket(req, res, next) {
 	}
 }
 
-/**
- * GET /api/admin/moderation/reports
- * Surface chat reports with reporter/reported users, reasons, and ownership
- */
 async function getModerationReports(req, res, next) {
 	try {
 		await ensureChatReportsTable(db);
@@ -1266,10 +1180,6 @@ async function getModerationReports(req, res, next) {
 	}
 }
 
-/**
- * GET /api/admin/moderation/reports/:id
- * Retrieve report details and surrounding chat context
- */
 async function getModerationReportById(req, res, next) {
 	try {
 		await ensureChatReportsTable(db);
@@ -1364,10 +1274,6 @@ async function getModerationReportById(req, res, next) {
 	}
 }
 
-/**
- * PUT /api/admin/moderation/reports/:id/assign
- * Set ownership / assign report to investigator
- */
 async function assignModerationReport(req, res, next) {
 	try {
 		await ensureChatReportsTable(db);
@@ -1431,9 +1337,6 @@ async function assignModerationReport(req, res, next) {
 	}
 }
 
-/**
- * PUT /api/admin/moderation/reports/:id/resolve
- */
 async function resolveModerationReport(req, res, next) {
 	try {
 		await ensureChatReportsTable(db);
@@ -1473,10 +1376,6 @@ async function resolveModerationReport(req, res, next) {
 	}
 }
 
-/**
- * POST /api/admin/moderation/reports/:id/action
- * Execute a moderation action (warn user, suspend provider, dismiss)
- */
 async function actionModerationReport(req, res, next) {
 	let client;
 	try {
@@ -1513,7 +1412,6 @@ async function actionModerationReport(req, res, next) {
 		}
 		const report = repRes.rows[0];
 
-		// Guard repeated actions
 		if (["actioned", "dismissed"].includes(report.status)) {
 			await client.query("ROLLBACK");
 			return res.status(409).json({
@@ -1539,7 +1437,6 @@ async function actionModerationReport(req, res, next) {
 			);
 			actionDescription = `Official warning issued to user: "${warnText.slice(0, 100)}..."`;
 		} else if (action === "suspend") {
-			// Verify that reported user is actually an existing provider
 			const provCheck = await client.query(
 				"SELECT user_id, status FROM providers WHERE user_id = $1 FOR UPDATE",
 				[report.reported_user_id]

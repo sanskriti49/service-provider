@@ -36,9 +36,6 @@ import SavedPaymentsModal from "./SavedPaymentsModal";
 import FeedbackModal from "./FeedbackModal";
 import ReferralModal from "./ReferralModal";
 
-/* -------------------------------------------------------------------------- */
-/*  Helpers                                                                   */
-/* -------------------------------------------------------------------------- */
 
 const formatINR = (n) =>
 	new Intl.NumberFormat("en-IN", {
@@ -114,9 +111,6 @@ const TONES = {
 	fuchsia: "bg-fuchsia-300/12 text-fuchsia-300",
 };
 
-/* -------------------------------------------------------------------------- */
-/*  Building blocks                                                           */
-/* -------------------------------------------------------------------------- */
 
 function Avatar({ user }) {
 	const [broken, setBroken] = useState(false);
@@ -480,9 +474,6 @@ function ProfileSkeleton() {
 	);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Page                                                                      */
-/* -------------------------------------------------------------------------- */
 
 export default function CustomerProfile() {
 	const navigate = useNavigate();

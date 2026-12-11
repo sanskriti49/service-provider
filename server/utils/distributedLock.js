@@ -34,7 +34,6 @@ async function acquireLock(resourceKey, ttlMs = 8000) {
 	try {
 		if (isRedisReady()) {
 			const redis = getRedisClient();
-			// SET lock:<key> <token> PX <ttlMs> NX
 			const result = await redis.set(key, token, "PX", ttlMs, "NX");
 			if (result === "OK") {
 				return { acquired: true, token, key, engine: "redis" };
@@ -45,7 +44,6 @@ async function acquireLock(resourceKey, ttlMs = 8000) {
 		// On Redis glitch, seamlessly degrade to in-memory lock
 	}
 
-	// In-memory fallback mutex
 	const existing = memoryLocks.get(key);
 	const now = Date.now();
 
@@ -82,7 +80,6 @@ async function releaseLock(key, token) {
 		}
 	} catch (_) {}
 
-	// In-memory fallback release
 	const existing = memoryLocks.get(key);
 	if (existing && existing.token === token) {
 		clearTimeout(existing.timeoutId);

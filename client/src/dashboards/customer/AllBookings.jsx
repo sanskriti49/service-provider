@@ -27,9 +27,6 @@ import api from "../../api/axiosInstance";
 import ChatButton from "../../chat/ChatButton";
 import ServiceIllustration from "../../ui/ServiceIllustration";
 
-/* -------------------------------------------------------------------------- */
-/*  Constants & helpers                                                       */
-/* -------------------------------------------------------------------------- */
 
 const PAGE_SIZE = 5;
 
@@ -191,9 +188,6 @@ function groupBookings(items, tab) {
 	return groups;
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Small pieces                                                              */
-/* -------------------------------------------------------------------------- */
 
 const fieldCls =
 	"w-full h-10 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 text-sm text-white placeholder:text-stone-500 transition-colors hover:border-white/[0.16] focus:outline-none focus:border-violet-400/50 focus:ring-2 focus:ring-violet-400/20";
@@ -577,9 +571,6 @@ function EmptyState({ tab, filtered, onClear }) {
 	);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Page                                                                      */
-/* -------------------------------------------------------------------------- */
 
 export default function AllBookings() {
 	const navigate = useNavigate();
@@ -814,7 +805,6 @@ export default function AllBookings() {
 		[shellBookings, overrides],
 	);
 
-	/* ---- status updates ---- */
 
 	const executeApiUpdate = async (bookingId, newStatus) => {
 		setActionLoading(bookingId);
