@@ -1,6 +1,6 @@
 const db = require("../config/db");
 const cache = require("../utils/cache");
-const { sendNotification } = require("../utils/notificationService");
+const eventQueue = require("../utils/eventQueue");
 
 const UUID_REGEX =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -139,26 +139,25 @@ async function createReview(req, res, next) {
 			[newRating, targetProviderId],
 		);
 
-		await client.query("COMMIT");
-
-		try {
-			const cRes = await db.query(`SELECT name FROM users WHERE id = $1`, [customerId]);
-			const customerName = cRes.rows[0]?.name || "A customer";
-
-			sendNotification({
+		const cRes = await client.query(`SELECT name FROM users WHERE id = $1`, [customerId]);
+		const customerName = cRes.rows[0]?.name || "A customer";
+		await eventQueue.publish(
+			"SEND_NOTIFICATION",
+			{
 				userId: targetProviderId,
 				title: "New Review Received ⭐",
 				message: `${customerName} rated you ${numRating} stars: "${comment ? comment.substring(0, 80) : 'Great service!'}"`,
 				type: "review_received",
-				data: {
+				notifData: {
 					rating: numRating,
 					booking_id: validBookingId,
 					customer_name: customerName,
 				},
-			});
-		} catch (notifErr) {
-			console.warn("Review notification error:", notifErr);
-		}
+			},
+			{ client },
+		);
+
+		await client.query("COMMIT");
 
 		cache.delPattern(`reviews_${targetProviderId}`);
 		cache.delPattern(`provider_${targetProviderId}`);

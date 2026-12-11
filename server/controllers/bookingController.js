@@ -30,10 +30,31 @@ BigInt.prototype.toJSON = function () {
 
 const { BookingError, assertTransition, serializeBooking, generateOtp, lockBooking } = require("../utils/bookingLifecycle");
 const { createPaymentService, verifyHmac, amountInPaise } = require("../services/paymentService");
-const paymentService = createPaymentService({ db, gateway: razorpay, notify: async (booking) => {
-    await sendNotification({ userId: booking.provider_id, title: "New paid booking", message: "A payment was captured for your booking.", type: "booking_created", data: { booking_id: booking.booking_id } });
-    await sendNotification({ userId: booking.user_id, title: "Booking paid", message: "Your payment was captured and your slot reserved.", type: "booking_created", data: { booking_id: booking.booking_id } });
-} });
+const paymentService = createPaymentService({
+	db,
+	gateway: razorpay,
+	notify: async (booking, client) => {
+		if (typeof eventQueue.publish === "function") {
+			await eventQueue.publish("SEND_NOTIFICATION", {
+				userId: booking.provider_id,
+				title: "New paid booking",
+				message: "A payment was captured for your booking.",
+				type: "booking_created",
+				notifData: { booking_id: booking.booking_id },
+			}, { client });
+			await eventQueue.publish("SEND_NOTIFICATION", {
+				userId: booking.user_id,
+				title: "Booking paid",
+				message: "Your payment was captured and your slot reserved.",
+				type: "booking_created",
+				notifData: { booking_id: booking.booking_id },
+			}, { client });
+		} else {
+			await sendNotification({ userId: booking.provider_id, title: "New paid booking", message: "A payment was captured for your booking.", type: "booking_created", data: { booking_id: booking.booking_id } }, client);
+			await sendNotification({ userId: booking.user_id, title: "Booking paid", message: "Your payment was captured and your slot reserved.", type: "booking_created", data: { booking_id: booking.booking_id } }, client);
+		}
+	},
+});
 function respondError(res, error) { if (!error.status) console.error("Booking operation failed:", error.code || error.name, error.message); return res.status(error.status || 500).json({ message: error.status ? error.message : "Operation failed. Please retry." }); }
 const TIME_LIMIT_MINUTES = 10;
 
@@ -254,14 +275,25 @@ async function updateBookingStatus(req, res) {
             Object.assign(updated.rows[0], { replacement_offered: true, cancellation_reason: cancellationReason });
         }
         await queueStatusEmails(client, booking, status, paymentStatus);
-        await client.query("COMMIT");
-        client.release(); client = null;
-        bookingsTotal.inc({ status });
         const recipient = req.user.id === booking.user_id ? booking.provider_id : booking.user_id;
         const message = offerReplacement
             ? "Your provider cancelled. Open Recovery & Refunds in My Bookings to find a replacement."
             : `Booking status: ${status}.${paymentStatus === "refund_pending" ? " Refund awaits gateway confirmation." : ""}`;
-        await sendNotification({ userId: recipient, title: "Booking updated", message, type: "booking_status", data: { booking_id: booking.booking_id, status, payment_status: paymentStatus } }).catch((error) => console.error("Status notification failed:", error.message));
+        if (typeof eventQueue.publish === "function") {
+            await eventQueue.publish("SEND_NOTIFICATION", {
+                userId: recipient,
+                title: "Booking updated",
+                message,
+                type: "booking_status",
+                notifData: { booking_id: booking.booking_id, status, payment_status: paymentStatus },
+            }, { client });
+        }
+        await client.query("COMMIT");
+        client.release(); client = null;
+        bookingsTotal.inc({ status });
+        if (typeof eventQueue.publish !== "function") {
+            await sendNotification({ userId: recipient, title: "Booking updated", message, type: "booking_status", data: { booking_id: booking.booking_id, status, payment_status: paymentStatus } }).catch((error) => console.error("Status notification failed:", error.message));
+        }
         return res.json({ message: "Booking updated", booking: serializeBooking(updated.rows[0], req.user) });
     } catch (error) { if (client) await client.query("ROLLBACK").catch(() => {}); return respondError(res, error); }
     finally { if (client) client.release(); }
@@ -428,105 +460,270 @@ async function verifyPayment(req, res) {
     } catch (error) { return respondError(res, error); }
 }
 
+async function restorePaymentStatusFromRefunds(client, booking) {
+    if (!booking.razorpay_payment_id) return "paid";
+    const totals = await client.query(
+        `SELECT COALESCE(SUM(amount_paise) FILTER (WHERE state='processed'), 0) AS processed,
+                COUNT(*) FILTER (WHERE state<>'processed') AS outstanding,
+                COUNT(*) FILTER (WHERE state='failed') AS failures
+         FROM booking_refunds WHERE booking_id=$1 AND payment_id=$2`,
+        [booking.booking_id, booking.razorpay_payment_id],
+    );
+    const total = Number(totals.rows[0]?.processed || 0);
+    const pricePaise = amountInPaise(booking.price);
+    if (total >= pricePaise) return "refunded";
+    if (Number(totals.rows[0]?.outstanding || 0) > 0) {
+        return Number(totals.rows[0]?.failures || 0) > 0 ? "refund_failed" : "refund_pending";
+    }
+    return total > 0 ? "partially_refunded" : "paid";
+}
+
+async function processDisputeWebhook({ event, dispute, paymentId, orderId, eventKey, eventAt, payloadHash }) {
+    if (!paymentId) return { status: "ok" };
+    const client = await db.connect();
+    try {
+        await client.query("BEGIN");
+        const lookup = await client.query(
+            "SELECT booking_id FROM bookings WHERE razorpay_payment_id = $1 OR ($2 <> '' AND razorpay_order_id = $2)",
+            [paymentId, orderId || ""],
+        );
+        if (!lookup.rows.length) {
+            await client.query(
+                `INSERT INTO payment_webhook_events (event_key, event_type, payment_id, dispute_id, payload_hash, outcome)
+                 VALUES ($1, $2, $3, $4, $5, 'booking_not_found')
+                 ON CONFLICT (event_key) DO NOTHING`,
+                [eventKey, event, paymentId, dispute?.id || null, payloadHash],
+            );
+            await client.query("COMMIT");
+            return { status: "ok" };
+        }
+        const booking = await lockBooking(client, lookup.rows[0].booking_id);
+        const dedup = await client.query(
+            `INSERT INTO payment_webhook_events (event_key, event_type, payment_id, dispute_id, payload_hash)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (event_key) DO NOTHING RETURNING event_key`,
+            [eventKey, event, paymentId, dispute?.id || null, payloadHash],
+        );
+        if (!dedup.rows.length) {
+            const prior = await client.query("SELECT payload_hash FROM payment_webhook_events WHERE event_key=$1", [eventKey]);
+            if (prior.rows[0]?.payload_hash !== payloadHash) {
+                throw new BookingError(409, "Conflicting webhook payload for event key");
+            }
+            await client.query("COMMIT");
+            return { status: "ok", duplicate: true };
+        }
+
+        const disputeId = dispute?.id || null;
+        const disputeLike = disputeId ? `%${disputeId}%` : `%${paymentId}%`;
+        const existingRes = disputeId
+            ? await client.query(
+                "SELECT * FROM disputes WHERE gateway_dispute_id = $1 OR (booking_id = $2 AND details LIKE $3) FOR UPDATE",
+                [disputeId, booking.booking_id, disputeLike],
+            )
+            : await client.query(
+                "SELECT * FROM disputes WHERE booking_id = $1 AND details LIKE $2 FOR UPDATE",
+                [booking.booking_id, disputeLike],
+            );
+        const existing = existingRes.rows[0] || null;
+        const detailsJson = JSON.stringify({
+            gateway_dispute_id: disputeId,
+            payment_id: paymentId,
+            amount: dispute?.amount,
+            currency: dispute?.currency,
+            status: dispute?.status,
+        });
+
+        if (event === "payment.dispute.created") {
+            const alreadyTerminal = existing && (
+                ["resolved", "rejected"].includes(existing.status) ||
+                ["won", "lost"].includes(existing.gateway_dispute_status)
+            );
+            const staleByTimestamp = existing?.gateway_event_at != null && eventAt != null && Number(existing.gateway_event_at) > eventAt;
+            if (alreadyTerminal || staleByTimestamp) {
+                await client.query(
+                    "UPDATE payment_webhook_events SET outcome='ignored_out_of_order' WHERE event_key=$1",
+                    [eventKey],
+                );
+            } else {
+                if (existing) {
+                    await client.query(
+                        `UPDATE disputes SET gateway_dispute_id = COALESCE(gateway_dispute_id, $1),
+                            gateway_dispute_status = COALESCE(gateway_dispute_status, 'created'),
+                            gateway_event_at = GREATEST(COALESCE(gateway_event_at, 0), COALESCE($2, 0))
+                         WHERE id = $3`,
+                        [disputeId, eventAt, existing.id],
+                    );
+                } else {
+                    await client.query(
+                        `INSERT INTO disputes (booking_id, raised_by, provider_id, reason, details, status, gateway_dispute_id, gateway_dispute_status, gateway_event_at)
+                         VALUES ($1, $2, $3, $4, $5, 'reviewing', $6, 'created', $7)`,
+                        [
+                            booking.booking_id,
+                            booking.user_id,
+                            booking.provider_id,
+                            `Gateway Chargeback: ${dispute?.reason_code || "disputed"}`,
+                            detailsJson,
+                            disputeId,
+                            eventAt,
+                        ],
+                    );
+                }
+                if (!["refunded", "chargeback_lost"].includes(booking.payment_status)) {
+                    await client.query(
+                        "UPDATE bookings SET payment_status = 'disputed', updated_at = NOW() WHERE booking_id = $1",
+                        [booking.booking_id],
+                    );
+                }
+            }
+        } else if (event === "payment.dispute.won") {
+            if (existing && (existing.status === "resolved" || existing.gateway_dispute_status === "lost")) {
+                await client.query(
+                    "UPDATE payment_webhook_events SET outcome='ignored_out_of_order' WHERE event_key=$1",
+                    [eventKey],
+                );
+            } else {
+                if (existing) {
+                    await client.query(
+                        `UPDATE disputes SET status = 'rejected',
+                            gateway_dispute_id = COALESCE(gateway_dispute_id, $1),
+                            gateway_dispute_status = 'won',
+                            gateway_event_at = GREATEST(COALESCE(gateway_event_at, 0), COALESCE($2, 0)),
+                            resolution_notes = 'Gateway dispute won. Bank released funds.',
+                            updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW())
+                         WHERE id = $3`,
+                        [disputeId, eventAt, existing.id],
+                    );
+                } else {
+                    await client.query(
+                        `INSERT INTO disputes (booking_id, raised_by, provider_id, reason, details, status, resolution_notes, resolved_at, gateway_dispute_id, gateway_dispute_status, gateway_event_at)
+                         VALUES ($1, $2, $3, $4, $5, 'rejected', 'Gateway dispute won. Bank released funds.', NOW(), $6, 'won', $7)`,
+                        [
+                            booking.booking_id,
+                            booking.user_id,
+                            booking.provider_id,
+                            `Gateway Chargeback: ${dispute?.reason_code || "disputed"}`,
+                            detailsJson,
+                            disputeId,
+                            eventAt,
+                        ],
+                    );
+                }
+                const otherOpen = await client.query(
+                    "SELECT 1 FROM disputes WHERE booking_id = $1 AND status IN ('opened', 'reviewing') LIMIT 1",
+                    [booking.booking_id],
+                );
+                if (!otherOpen.rows.length && booking.payment_status === "disputed") {
+                    const restored = await restorePaymentStatusFromRefunds(client, booking);
+                    await client.query(
+                        "UPDATE bookings SET payment_status = $2, updated_at = NOW() WHERE booking_id = $1",
+                        [booking.booking_id, restored],
+                    );
+                }
+            }
+        } else if (event === "payment.dispute.lost") {
+            const refundAmount = Math.round(Number(dispute?.amount || 0)) / 100;
+            if (existing) {
+                await client.query(
+                    `UPDATE disputes SET status = 'resolved',
+                        refund_amount = $1,
+                        gateway_dispute_id = COALESCE(gateway_dispute_id, $2),
+                        gateway_dispute_status = 'lost',
+                        gateway_event_at = GREATEST(COALESCE(gateway_event_at, 0), COALESCE($3, 0)),
+                        resolution_notes = 'Gateway dispute lost. Funds debited by issuing bank.',
+                        updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW())
+                     WHERE id = $4`,
+                    [refundAmount, disputeId, eventAt, existing.id],
+                );
+            } else {
+                await client.query(
+                    `INSERT INTO disputes (booking_id, raised_by, provider_id, reason, details, status, refund_amount, resolution_notes, resolved_at, gateway_dispute_id, gateway_dispute_status, gateway_event_at)
+                     VALUES ($1, $2, $3, $4, $5, 'resolved', $6, 'Gateway dispute lost. Funds debited by issuing bank.', NOW(), $7, 'lost', $8)`,
+                    [
+                        booking.booking_id,
+                        booking.user_id,
+                        booking.provider_id,
+                        `Gateway Chargeback: ${dispute?.reason_code || "disputed"}`,
+                        detailsJson,
+                        refundAmount,
+                        disputeId,
+                        eventAt,
+                    ],
+                );
+            }
+            await client.query(
+                "UPDATE bookings SET payment_status = 'chargeback_lost', updated_at = NOW() WHERE booking_id = $1",
+                [booking.booking_id],
+            );
+        }
+
+        await client.query("COMMIT");
+        return { status: "ok" };
+    } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
 async function handleRazorpayWebhook(req, res) {
     if (!req.rawBody || !verifyHmac(process.env.RAZORPAY_WEBHOOK_SECRET, req.rawBody, req.headers["x-razorpay-signature"])) return res.status(400).json({ message: "Invalid webhook signature" });
     try {
         const event = req.body?.event;
         const payload = req.body?.payload;
+        const payloadHash = crypto.createHash("sha256").update(req.rawBody).digest("hex");
+        const headerEventId = req.headers?.["x-razorpay-event-id"];
+        const eventKey = headerEventId ? `rzp:${String(headerEventId).trim()}` : null;
+
+        if (eventKey && !String(event || "").startsWith("payment.dispute.")) {
+            const seen = await db.query("SELECT payload_hash FROM payment_webhook_events WHERE event_key=$1", [eventKey]);
+            if (seen.rows.length) {
+                if (seen.rows[0].payload_hash !== payloadHash) {
+                    throw new BookingError(409, "Conflicting webhook payload for event key");
+                }
+                return res.json({ status: "ok", duplicate: true });
+            }
+        }
+
         if (["order.paid", "payment.captured"].includes(event)) {
             const id = payload?.payment?.entity?.id;
             if (!id) throw new BookingError(400, "Missing payment ID");
             const payment = await razorpay.payments.fetch(id);
             await paymentService.finalize(payment.order_id, payment);
+            if (eventKey) {
+                await db.query(
+                    `INSERT INTO payment_webhook_events (event_key, event_type, payment_id, payload_hash)
+                     VALUES ($1, $2, $3, $4) ON CONFLICT (event_key) DO NOTHING`,
+                    [eventKey, event, id, payloadHash],
+                );
+            }
         } else if (["refund.created", "refund.processed", "refund.failed"].includes(event)) {
             const refund = payload?.refund?.entity;
             const intents = await db.query("SELECT id FROM booking_refunds WHERE gateway_refund_id=$1 OR id::text=$2", [refund?.id, refund?.receipt || ""]);
             for (const intent of intents.rows) await paymentService.reconcileRefund(intent.id);
-        } else if (event === "payment.dispute.created") {
+            if (eventKey) {
+                await db.query(
+                    `INSERT INTO payment_webhook_events (event_key, event_type, payment_id, payload_hash)
+                     VALUES ($1, $2, $3, $4) ON CONFLICT (event_key) DO NOTHING`,
+                    [eventKey, event, refund?.payment_id || null, payloadHash],
+                );
+            }
+        } else if (["payment.dispute.created", "payment.dispute.won", "payment.dispute.lost"].includes(event)) {
             const dispute = payload?.dispute?.entity;
             const paymentId = dispute?.payment_id || payload?.payment?.entity?.id;
-            if (paymentId) {
-                const bookingRes = await db.query(
-                    "SELECT booking_id, user_id, provider_id FROM bookings WHERE razorpay_payment_id = $1 OR razorpay_order_id = $2",
-                    [paymentId, payload?.payment?.entity?.order_id || ""]
-                );
-                if (bookingRes.rows.length) {
-                    const booking = bookingRes.rows[0];
-                    await db.query(
-                        "UPDATE bookings SET payment_status = 'disputed', updated_at = NOW() WHERE booking_id = $1",
-                        [booking.booking_id]
-                    );
-                    const disputeKey = dispute?.id ? `%${dispute.id}%` : `%${paymentId}%`;
-                    const existing = await db.query(
-                        "SELECT id FROM disputes WHERE booking_id = $1 AND details LIKE $2",
-                        [booking.booking_id, disputeKey]
-                    );
-                    if (!existing.rows.length) {
-                        await db.query(
-                            `INSERT INTO disputes (booking_id, raised_by, provider_id, reason, details, status)
-                             VALUES ($1, $2, $3, $4, $5, 'reviewing')`,
-                            [
-                                booking.booking_id,
-                                booking.user_id,
-                                booking.provider_id,
-                                `Gateway Chargeback: ${dispute?.reason_code || "disputed"}`,
-                                JSON.stringify({
-                                    gateway_dispute_id: dispute?.id,
-                                    payment_id: paymentId,
-                                    amount: dispute?.amount,
-                                    currency: dispute?.currency,
-                                    status: dispute?.status,
-                                }),
-                            ]
-                        );
-                    }
-                }
-            }
-        } else if (event === "payment.dispute.won") {
-            const dispute = payload?.dispute?.entity;
-            const paymentId = dispute?.payment_id || payload?.payment?.entity?.id;
-            if (paymentId) {
-                const bookingRes = await db.query(
-                    "SELECT booking_id FROM bookings WHERE razorpay_payment_id = $1 OR razorpay_order_id = $2",
-                    [paymentId, payload?.payment?.entity?.order_id || ""]
-                );
-                if (bookingRes.rows.length) {
-                    const bookingId = bookingRes.rows[0].booking_id;
-                    await db.query(
-                        "UPDATE bookings SET payment_status = 'paid', updated_at = NOW() WHERE booking_id = $1",
-                        [bookingId]
-                    );
-                    if (dispute?.id) {
-                        await db.query(
-                            "UPDATE disputes SET status = 'rejected', resolution_notes = 'Gateway dispute won. Bank released funds.', updated_at = NOW(), resolved_at = NOW() WHERE booking_id = $1 AND details LIKE $2",
-                            [bookingId, `%${dispute.id}%`]
-                        );
-                    }
-                }
-            }
-        } else if (event === "payment.dispute.lost") {
-            const dispute = payload?.dispute?.entity;
-            const paymentId = dispute?.payment_id || payload?.payment?.entity?.id;
-            if (paymentId) {
-                const bookingRes = await db.query(
-                    "SELECT booking_id FROM bookings WHERE razorpay_payment_id = $1 OR razorpay_order_id = $2",
-                    [paymentId, payload?.payment?.entity?.order_id || ""]
-                );
-                if (bookingRes.rows.length) {
-                    const bookingId = bookingRes.rows[0].booking_id;
-                    await db.query(
-                        "UPDATE bookings SET payment_status = 'refunded', updated_at = NOW() WHERE booking_id = $1",
-                        [bookingId]
-                    );
-                    if (dispute?.id) {
-                        const refundAmount = (dispute?.amount || 0) / 100;
-                        await db.query(
-                            "UPDATE disputes SET status = 'resolved', refund_amount = $2, resolution_notes = 'Gateway dispute lost. Funds debited by issuing bank.', updated_at = NOW(), resolved_at = NOW() WHERE booking_id = $1 AND details LIKE $3",
-                            [bookingId, refundAmount, `%${dispute.id}%`]
-                        );
-                    }
-                }
-            }
+            const orderId = payload?.payment?.entity?.order_id || "";
+            const eventAt = Number.isSafeInteger(req.body?.created_at) ? req.body.created_at : (Number.isSafeInteger(dispute?.created_at) ? dispute.created_at : null);
+            const disputeEventKey = eventKey || `dispute:${event}:${dispute?.id || paymentId || payloadHash}:${eventAt ?? payloadHash}`;
+            const outcome = await processDisputeWebhook({
+                event,
+                dispute,
+                paymentId,
+                orderId,
+                eventKey: disputeEventKey,
+                eventAt,
+                payloadHash,
+            });
+            return res.json(outcome);
         }
         // A failed payment attempt does not release an unexpired hold or overwrite capture.
         return res.json({ status: "ok" });
@@ -768,10 +965,13 @@ async function releaseUnpaidBooking(req, res, authorizedSnapshot) {
         client = await db.connect();
         await client.query("BEGIN");
         const booking = await lockBooking(client, req.params.booking_id);
-        if (authorizedSnapshot) assertTransition(booking, req.user, "cancelled");
-        else if (booking.user_id !== req.user.id) throw new BookingError(403, "Access denied");
+        if (booking.user_id !== req.user.id) throw new BookingError(403, "Access denied");
         if (booking.payment_method !== "online" || booking.razorpay_payment_id) throw new BookingError(409, "Payment already processed; use cancellation instead");
-        if (!["pending", "expired", "cancelled"].includes(booking.status)) throw new BookingError(409, "Cannot release this booking");
+        if (booking.status === "cancelled") {
+            await client.query("COMMIT");
+            return res.json({ success: true, booking: serializeBooking(booking, req.user) });
+        }
+        assertTransition(booking, authorizedSnapshot ? req.user : { role: "system", id: booking.user_id }, "cancelled");
         if (!gateway.canRetry || !sameCheckout(snapshot, booking)) {
             await client.query("ROLLBACK");
             return paymentCheckPending(res);
@@ -1063,7 +1263,10 @@ async function resumeCheckout(req, res) {
 		);
 
 		if (conflict.rows.length > 0) {
-			await client.query("UPDATE bookings SET status = 'expired', updated_at = NOW() WHERE booking_id = $1", [booking.booking_id]);
+			if (booking.status === "pending") {
+				assertTransition(booking, { role: "system" }, "expired");
+				await client.query("UPDATE bookings SET status = 'expired', updated_at = NOW() WHERE booking_id = $1", [booking.booking_id]);
+			}
 			await client.query("COMMIT");
 			return res.status(409).json({
 				success: false,
@@ -1084,7 +1287,10 @@ async function resumeCheckout(req, res) {
 			}
 		} catch (schedErr) {
 			if (![400, 409].includes(schedErr.status)) throw schedErr;
-			await client.query("UPDATE bookings SET status = 'expired', updated_at = NOW() WHERE booking_id = $1", [booking.booking_id]);
+			if (booking.status === "pending") {
+				assertTransition(booking, { role: "system" }, "expired");
+				await client.query("UPDATE bookings SET status = 'expired', updated_at = NOW() WHERE booking_id = $1", [booking.booking_id]);
+			}
 			await client.query("COMMIT");
 			return res.status(409).json({
 				success: false,
@@ -1094,6 +1300,9 @@ async function resumeCheckout(req, res) {
 			});
 		}
 
+		if (booking.status === "expired") {
+			assertTransition(booking, { role: "system" }, "pending");
+		}
 		const updated = await client.query(
 			`UPDATE bookings
 			 SET status = 'pending',

@@ -576,8 +576,9 @@ async function createDispute(req, res, next) {
 }
 
 async function resolveDispute(req, res, next) {
-    const { BookingError, lockBooking } = require("../utils/bookingLifecycle");
+    const { BookingError, lockBooking, terminal, assertTransition } = require("../utils/bookingLifecycle");
     const { paymentService } = require("./bookingController");
+    const eventQueue = require("../utils/eventQueue");
     const amount = Number(req.body.refund_amount || 0);
     if (!["resolved", "rejected"].includes(req.body.status) || !Number.isFinite(amount) || amount < 0 || !/^\d+(?:\.\d{1,2})?$/.test(String(req.body.refund_amount || 0)) || (req.body.status === "rejected" && amount > 0)) return res.status(400).json({ error: "Invalid dispute status or refund amount" });
     const client = await db.connect();
@@ -591,7 +592,18 @@ async function resolveDispute(req, res, next) {
         if (!["opened", "reviewing"].includes(dispute.status)) throw new BookingError(409, "Dispute already resolved");
         if (amount > 0) {
             await paymentService.requestRefund(client, booking, Math.round(amount * 100), `dispute:${dispute.id}`);
-            await client.query("UPDATE bookings SET status=CASE WHEN status IN ('pending','booked','confirmed','in_progress') THEN 'cancelled' ELSE status END, updated_at=NOW() WHERE booking_id=$1", [booking.booking_id]);
+            if (!terminal.has(booking.status)) {
+                assertTransition(booking, { role: "admin", id: req.user.id }, "cancelled");
+                await client.query("UPDATE bookings SET status='cancelled', action_by='admin', updated_at=NOW() WHERE booking_id=$1", [booking.booking_id]);
+                const contacts = await client.query("SELECT email FROM users WHERE id IN ($1,$2)", [booking.user_id, booking.provider_id]);
+                for (const contact of contacts.rows) {
+                    await eventQueue.publish("SEND_EMAIL", {
+                        email: contact.email,
+                        subject: "TaskGenie booking cancelled",
+                        message: `Booking ${booking.booking_id} was cancelled following dispute resolution. Payment status: refund_pending.`,
+                    }, { client });
+                }
+            }
         }
         await client.query("UPDATE disputes SET status=$1,refund_amount=$2,resolution_notes=$3,resolved_by=$4,resolved_at=NOW() WHERE id=$5", [req.body.status, amount, req.body.resolution_notes || "", req.user.id, dispute.id]);
         await client.query("COMMIT");

@@ -25,7 +25,7 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 	t.after(async () => { await pool.end(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end(); });
 	const stubDb = { query: (...args) => pool.query(...args), connect: () => pool.connect() };
 	const ddl = load("../migrations/create_tables.js", { "../config/db": stubDb }).queries;
-	for (const table of ["users", "services", "providers", "provider_services", "availability_slots", "bookings", "provider_master_availability", "provider_date_exceptions", "reviews"]) {
+	for (const table of ["users", "services", "providers", "provider_services", "availability_slots", "bookings", "provider_master_availability", "provider_date_exceptions", "reviews", "notifications", "disputes"]) {
 		await pool.query(ddl.find((query) => query.startsWith(`CREATE TABLE IF NOT EXISTS public.${table} (`)).replaceAll("public.", `${schema}.`));
 	}
 	await pool.query("ALTER TABLE providers ADD COLUMN status text NOT NULL DEFAULT 'pending'");
@@ -37,6 +37,9 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 	await pool.query(replacementMigration); await pool.query(replacementMigration);
 	const { outboxSchema } = require("../migrations/migrate_notification_outbox");
 	await pool.query(outboxSchema.replaceAll("public.", `${schema}.`));
+	const { reliabilitySchema } = require("../migrations/migrate_reliability");
+	await pool.query(reliabilitySchema.replaceAll("public.", `${schema}.`));
+	await pool.query(reliabilitySchema.replaceAll("public.", `${schema}.`));
 	const { EventQueue } = require("../utils/eventQueue");
 	const eventQueue = new EventQueue({ db: stubDb });
 	await pool.query("CREATE FUNCTION fixture_coordinate_sync() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$");
@@ -88,6 +91,9 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 		const changed=await change(first.booking_id); assert.equal(changed.statusCode,200,JSON.stringify(changed.data));
 		const jobs=await pool.query("SELECT * FROM notification_outbox WHERE payload->>'message' LIKE $1",[`%${first.booking_id}%`]);
 		assert.equal(jobs.rows.length,2); assert.ok(jobs.rows.every(row=>row.status==="pending"));
+		const notifJobs=await pool.query("SELECT * FROM notification_outbox WHERE payload->'notifData'->>'booking_id'=$1",[first.booking_id]);
+		assert.equal(notifJobs.rows.length,1); assert.equal(notifJobs.rows[0].event_type,"SEND_NOTIFICATION");
+		assert.equal(notifJobs.rows[0].status,"pending");
 		const second=(await book("10:00","cod",{date:"2040-05-02"})).data.booking;
 		await pool.query("CREATE FUNCTION reject_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture outbox failure'; END $$");
 		await pool.query("CREATE TRIGGER reject_outbox BEFORE INSERT ON notification_outbox FOR EACH ROW EXECUTE FUNCTION reject_outbox()");
@@ -262,7 +268,7 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 	await t.test("signed webhook before browser confirmation and repeated events activate and notify once", async () => {
 		const created = await book("10:00", "online", { date: "2040-02-01" });
 		assert.equal(created.statusCode, 201);
-		const b = created.data.booking, payment = capture(b), before = notices.length;
+		const b = created.data.booking, payment = capture(b);
 		const body = { event: "payment.captured", payload: { payment: { entity: { id: payment.id } } } };
 		const rawBody = Buffer.from(JSON.stringify(body));
 		const webhook = () => controller.handleRazorpayWebhook({ body, rawBody, headers: {
@@ -278,7 +284,13 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 		await Promise.all(Array.from({ length: 8 }, webhook));
 		const saved = (await pool.query("SELECT status,payment_status FROM bookings WHERE booking_id=$1", [b.booking_id])).rows[0];
 		assert.deepEqual(saved, { status: "booked", payment_status: "paid" });
-		assert.equal(notices.length - before, 2);
+		const outboxNotifs = await pool.query(
+			"SELECT event_type, status, payload->>'userId' AS user_id FROM notification_outbox WHERE event_type='SEND_NOTIFICATION' AND payload->'notifData'->>'booking_id'=$1",
+			[b.booking_id],
+		);
+		assert.equal(outboxNotifs.rows.length, 2);
+		assert.ok(outboxNotifs.rows.every((row) => row.status === "pending"));
+		assert.deepEqual(outboxNotifs.rows.map((r) => r.user_id).sort(), [customer, provider].sort());
 		assert.equal((await pool.query("SELECT id FROM booking_refunds WHERE booking_id=$1", [b.booking_id])).rowCount, 0);
 	});
 	await t.test("hold expiring while finalization waits for a schedule lock cannot be resurrected", async () => {
@@ -660,5 +672,110 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 			assert.equal((await confirm(b, date, { provider_id: hidden })).data.original.replacement_id, first);
 			assert.equal((await pool.query("SELECT count(*)::int AS n FROM bookings WHERE replaces_booking_id=ANY($1)", [[b.booking_id, first, second]])).rows[0].n, 2);
 		});
+	});
+
+	await t.test("dispute webhooks: deduplication, concurrency, and out-of-order handling", async () => {
+		const sign = (raw) => createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest("hex");
+		const sendHook = async (body, eventId) => {
+			const rawBody = Buffer.from(JSON.stringify(body));
+			const res = response();
+			const headers = { "x-razorpay-signature": sign(rawBody) };
+			if (eventId) headers["x-razorpay-event-id"] = eventId;
+			await controller.handleRazorpayWebhook({ body, rawBody, headers }, res);
+			return res;
+		};
+
+		// 1. Concurrent & duplicate dispute.created + dispute.won + stale out-of-order created
+		const b1 = (await book("10:00", "online", { date: "2040-11-01" })).data.booking;
+		const pay1 = capture(b1);
+		await controller.paymentService.finalize(pay1.order_id, pay1, actor);
+
+		const dispId1 = `disp_${randomUUID().replaceAll("-", "").slice(0, 14)}`;
+		const createdBody1 = {
+			event: "payment.dispute.created",
+			created_at: 2000,
+			payload: { dispute: { entity: { id: dispId1, payment_id: pay1.id, amount: 120000, currency: "INR", reason_code: "fraud", status: "open" } } },
+		};
+		const dupEventId = `evt_${randomUUID().replaceAll("-", "")}`;
+		const concCreated = await Promise.all(Array.from({ length: 4 }, () => sendHook(createdBody1, dupEventId)));
+		assert.ok(concCreated.every((r) => r.statusCode === 200));
+		assert.equal(concCreated.filter((r) => !r.data.duplicate).length, 1);
+		assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM disputes WHERE gateway_dispute_id=$1", [dispId1])).rows[0].n, 1);
+		assert.equal((await pool.query("SELECT payment_status FROM bookings WHERE booking_id=$1", [b1.booking_id])).rows[0].payment_status, "disputed");
+
+		// Conflicting payload with same event-id returns 409
+		const conflictRes = await sendHook({ ...createdBody1, created_at: 2001 }, dupEventId);
+		assert.equal(conflictRes.statusCode, 409);
+
+		// Won restores paid
+		const wonRes = await sendHook({
+			event: "payment.dispute.won",
+			created_at: 2050,
+			payload: { dispute: { entity: { id: dispId1, payment_id: pay1.id, amount: 120000, currency: "INR", status: "won" } } },
+		}, `evt_won_${randomUUID()}`);
+		assert.equal(wonRes.statusCode, 200);
+		assert.equal((await pool.query("SELECT payment_status FROM bookings WHERE booking_id=$1", [b1.booking_id])).rows[0].payment_status, "paid");
+		assert.equal((await pool.query("SELECT status FROM disputes WHERE gateway_dispute_id=$1", [dispId1])).rows[0].status, "rejected");
+
+		// Out-of-order late created after won must NOT reopen dispute or set payment_status back to disputed
+		const lateCreatedKey = `evt_late_${randomUUID()}`;
+		const lateCreatedRes = await sendHook(createdBody1, lateCreatedKey);
+		assert.equal(lateCreatedRes.statusCode, 200);
+		assert.equal((await pool.query("SELECT payment_status FROM bookings WHERE booking_id=$1", [b1.booking_id])).rows[0].payment_status, "paid");
+		assert.equal((await pool.query("SELECT status FROM disputes WHERE gateway_dispute_id=$1", [dispId1])).rows[0].status, "rejected");
+		assert.equal((await pool.query("SELECT outcome FROM payment_webhook_events WHERE event_key=$1", [`rzp:${lateCreatedKey}`])).rows[0].outcome, "ignored_out_of_order");
+
+		// 2. Out-of-order lost arriving before created, followed by out-of-order won
+		const b2 = (await book("10:00", "online", { date: "2040-11-02" })).data.booking;
+		const pay2 = capture(b2);
+		await controller.paymentService.finalize(pay2.order_id, pay2, actor);
+		const dispId2 = `disp_${randomUUID().replaceAll("-", "").slice(0, 14)}`;
+
+		const lostFirst = await sendHook({
+			event: "payment.dispute.lost",
+			created_at: 3000,
+			payload: { dispute: { entity: { id: dispId2, payment_id: pay2.id, amount: 120000, currency: "INR", status: "lost" } } },
+		}, `evt_lost_${randomUUID()}`);
+		assert.equal(lostFirst.statusCode, 200);
+		assert.equal((await pool.query("SELECT payment_status FROM bookings WHERE booking_id=$1", [b2.booking_id])).rows[0].payment_status, "chargeback_lost");
+		assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM booking_refunds WHERE booking_id=$1", [b2.booking_id])).rows[0].n, 0);
+		assert.equal((await pool.query("SELECT status FROM disputes WHERE gateway_dispute_id=$1", [dispId2])).rows[0].status, "resolved");
+
+		const wonAfterLostKey = `evt_won_stale_${randomUUID()}`;
+		await sendHook({
+			event: "payment.dispute.won",
+			created_at: 2900,
+			payload: { dispute: { entity: { id: dispId2, payment_id: pay2.id, amount: 120000, currency: "INR", status: "won" } } },
+		}, wonAfterLostKey);
+		assert.equal((await pool.query("SELECT payment_status FROM bookings WHERE booking_id=$1", [b2.booking_id])).rows[0].payment_status, "chargeback_lost");
+		assert.equal((await pool.query("SELECT outcome FROM payment_webhook_events WHERE event_key=$1", [`rzp:${wonAfterLostKey}`])).rows[0].outcome, "ignored_out_of_order");
+	});
+
+	await t.test("idempotent SEND_NOTIFICATION delivery prevents duplicate rows and sockets on retry", async () => {
+		const emitted = [];
+		const notifSvc = load("../utils/notificationService.js", {
+			"../config/db": stubDb,
+			"./socket": { emitToUser: (uid, ev, payload) => emitted.push({ uid, ev, payload }) },
+		});
+		const outboxId = randomUUID();
+		const first = await notifSvc.sendNotification({
+			userId: customer,
+			title: "Retry Safe",
+			message: "Single notification",
+			type: "booking_status",
+			data: { test: true },
+			outboxId,
+		});
+		const second = await notifSvc.sendNotification({
+			userId: customer,
+			title: "Retry Safe",
+			message: "Single notification",
+			type: "booking_status",
+			data: { test: true },
+			outboxId,
+		});
+		assert.equal(first.id, second.id);
+		assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM notifications WHERE outbox_id=$1", [outboxId])).rows[0].n, 1);
+		assert.equal(emitted.length, 1);
 	});
 });

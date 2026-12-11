@@ -12,7 +12,7 @@ function emitNotification(notification) {
 }
 
 async function sendNotification(
-	{ userId, title, message, type = "system", data = {} },
+	{ userId, title, message, type = "system", data = {}, outboxId = null },
 	clientOrDb = db,
 	options = {},
 ) {
@@ -24,18 +24,36 @@ async function sendNotification(
 	try {
 		const targetDb = clientOrDb || db;
 		const isTransactional = Boolean(clientOrDb && clientOrDb !== db);
-		const result = await targetDb.query(
-			`INSERT INTO notifications (user_id, title, message, type, data, is_read)
-			 VALUES ($1, $2, $3, $4, $5, false)
-			 RETURNING id, user_id, title, message, type, data, is_read, created_at`,
-			[userId, title, message, type, JSON.stringify(data)],
-		);
+		const result = outboxId
+			? await targetDb.query(
+					`INSERT INTO notifications (user_id, title, message, type, data, is_read, outbox_id)
+					 VALUES ($1, $2, $3, $4, $5, false, $6)
+					 ON CONFLICT (outbox_id) WHERE outbox_id IS NOT NULL DO NOTHING
+					 RETURNING id, user_id, title, message, type, data, is_read, created_at`,
+					[userId, title, message, type, JSON.stringify(data), outboxId],
+				)
+			: await targetDb.query(
+					`INSERT INTO notifications (user_id, title, message, type, data, is_read)
+					 VALUES ($1, $2, $3, $4, $5, false)
+					 RETURNING id, user_id, title, message, type, data, is_read, created_at`,
+					[userId, title, message, type, JSON.stringify(data)],
+				);
 
-		const notification = result.rows[0];
+		let notification = result.rows[0];
+		let duplicate = false;
+		if (!notification && outboxId) {
+			const existing = await targetDb.query(
+				`SELECT id, user_id, title, message, type, data, is_read, created_at
+				 FROM notifications WHERE outbox_id = $1`,
+				[outboxId],
+			);
+			notification = existing.rows[0] || null;
+			duplicate = Boolean(notification);
+		}
 
-		// If operating within an uncommitted transaction, do not emit over socket yet.
-		// Caller will emit after COMMIT succeeds to prevent broadcasting phantom notifications.
-		if (!isTransactional && !options.skipSocket) {
+		// If operating within an uncommitted transaction, or on an outbox retry after
+		// a previous commit, do not emit over socket.
+		if (!isTransactional && !options.skipSocket && !duplicate) {
 			emitNotification(notification);
 		}
 
