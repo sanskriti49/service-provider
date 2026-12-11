@@ -12,7 +12,7 @@ function amountInPaise(price) {
 	return Math.round(value * 100);
 }
 
-function createPaymentService({ db, gateway, notify = async () => {} }) {
+function createPaymentService({ db, gateway, notify = async () => {}, ledger = null }) {
 	async function findOrder(intent) {
 		const { items } = await gateway.orders.all({ receipt: intent.booking_id, count: 100 });
 		const matches = items.filter((order) => order.receipt === intent.booking_id);
@@ -143,6 +143,7 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 				await requestRefund(client, result.booking, payment.amount, "late-payment");
 				result.booking.payment_status = "refund_pending";
 			} else {
+				await ledger?.recordOnlineCapture(client, result.booking);
 				await notify(result.booking, client);
 			}
 			await client.query("COMMIT");
@@ -169,6 +170,9 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 		await client.query("BEGIN");
 		try {
 			const booking = await lockBooking(client, intent.booking_id);
+			if (ledger?.lockProvider) {
+				await ledger.lockProvider(client, booking.provider_id);
+			}
 			const current = await client.query("SELECT state FROM booking_refunds WHERE id=$1 FOR UPDATE", [intent.id]);
 			if (current.rows[0].state === "processed") { await client.query("COMMIT"); return; }
 			await client.query("UPDATE booking_refunds SET gateway_refund_id=$1, state=$2, updated_at=NOW() WHERE id=$3", [refund.id, state, intent.id]);
@@ -182,6 +186,13 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 			const total = Number(totals.rows[0].processed);
 			const status = total >= amountInPaise(booking.price) ? "refunded" : Number(totals.rows[0].outstanding) > 0 ? (Number(totals.rows[0].failures) > 0 ? "refund_failed" : "refund_pending") : total > 0 ? "partially_refunded" : "paid";
 			await client.query("UPDATE bookings SET payment_status=$1, updated_at=NOW() WHERE booking_id=$2", [status, intent.booking_id]);
+			if (state === "processed" && ledger) {
+				await ledger.recordProcessedRefund(
+					client,
+					{ ...booking, payment_status: status },
+					{ ...intent, gateway_refund_id: refund.id, state }
+				);
+			}
 			await client.query("COMMIT");
 		} catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
 	}

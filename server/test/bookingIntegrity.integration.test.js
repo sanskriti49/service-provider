@@ -25,9 +25,10 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 	t.after(async () => { await pool.end(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end(); });
 	const stubDb = { query: (...args) => pool.query(...args), connect: () => pool.connect() };
 	const ddl = load("../migrations/create_tables.js", { "../config/db": stubDb }).queries;
-	for (const table of ["users", "services", "providers", "provider_services", "availability_slots", "bookings", "provider_master_availability", "provider_date_exceptions", "reviews", "notifications", "disputes"]) {
+	for (const table of ["users", "services", "providers", "provider_services", "availability_slots", "bookings", "provider_master_availability", "provider_date_exceptions", "reviews", "notifications", "disputes", "platform_settings"]) {
 		await pool.query(ddl.find((query) => query.startsWith(`CREATE TABLE IF NOT EXISTS public.${table} (`)).replaceAll("public.", `${schema}.`));
 	}
+	await pool.query("INSERT INTO platform_settings (key, value) VALUES ('commission_rate', '{\"percentage\": 15, \"min_fee\": 50}'::jsonb) ON CONFLICT (key) DO NOTHING");
 	await pool.query("ALTER TABLE providers ADD COLUMN status text NOT NULL DEFAULT 'pending'");
 	const migration = fs.readFileSync(path.join(__dirname, "../migrations/20261011_booking_integrity.sql"), "utf8").replaceAll("public.", `${schema}.`);
 	await pool.query(migration); await pool.query(migration);
@@ -40,6 +41,9 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 	const { reliabilitySchema } = require("../migrations/migrate_reliability");
 	await pool.query(reliabilitySchema.replaceAll("public.", `${schema}.`));
 	await pool.query(reliabilitySchema.replaceAll("public.", `${schema}.`));
+	const { providerLedgerSchema } = require("../migrations/migrate_provider_ledger");
+	await pool.query(providerLedgerSchema.replaceAll("public.", `${schema}.`));
+	await pool.query(providerLedgerSchema.replaceAll("public.", `${schema}.`));
 	const { EventQueue } = require("../utils/eventQueue");
 	const eventQueue = new EventQueue({ db: stubDb });
 	await pool.query("CREATE FUNCTION fixture_coordinate_sync() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$");
@@ -777,5 +781,287 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 		assert.equal(first.id, second.id);
 		assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM notifications WHERE outbox_id=$1", [outboxId])).rows[0].n, 1);
 		assert.equal(emitted.length, 1);
+	});
+
+	await t.test("financial ledger: lifecycle, commission snapshots, partial refunds, COD memo, and chargebacks", async () => {
+		const ledger = require("../services/financialLedger");
+		const ledgerProvider = randomUUID();
+		await pool.query(
+			"INSERT INTO users(id,name,email,password,role,custom_id,lat,lng) VALUES($1,'Ledger Prov',$2,'unused','provider',$3,12,77)",
+			[ledgerProvider, `${ledgerProvider}@example.com`, `SRV${ledgerProvider.replaceAll("-", "").slice(0, 20).toUpperCase()}`],
+		);
+		await pool.query("INSERT INTO providers(user_id,status) VALUES($1,'approved')", [ledgerProvider]);
+		await pool.query("INSERT INTO provider_services(provider_id,service_id,price) VALUES($1,$2,1000)", [ledgerProvider, service]);
+		for (let day = 0; day < 7; day++) {
+			await pool.query("INSERT INTO provider_master_availability(provider_id,day_of_week,start_time,end_time) VALUES($1,$2,'08:00','20:00')", [ledgerProvider, day]);
+		}
+
+		// 1. Create online booking while commission is 15%, then change global rate to 25% before completion.
+		const bookId1 = randomUUID();
+		await pool.query(
+			`INSERT INTO bookings (booking_id,provider_id,user_id,service_id,date,start_time,end_time,status,address,price,payment_method,payment_status,razorpay_order_id,otp,completion_otp,latitude,longitude,hold_expires_at)
+			 VALUES ($1,$2,$3,$4,'2020-03-10','09:00','10:00','pending','Addr',1000,'online','pending','order_l1','1111','2222',12,77,clock_timestamp()+INTERVAL '5 minutes')`,
+			[bookId1, ledgerProvider, customer, service],
+		);
+		const client1 = await pool.connect();
+		try {
+			await client1.query("BEGIN");
+			await ledger.ensureBookingSnapshot(client1, {
+				booking_id: bookId1,
+				provider_id: ledgerProvider,
+				payment_method: "online",
+				price: 1000,
+			}, { grossPaise: 100000n });
+			await client1.query("COMMIT");
+		} finally {
+			client1.release();
+		}
+
+		try {
+			await pool.query("UPDATE platform_settings SET value = '{\"percentage\": 25, \"min_fee\": 50}'::jsonb WHERE key = 'commission_rate'");
+			payments.set("pay_l1", { id: "pay_l1", order_id: "order_l1", amount: 100000, currency: "INR", status: "captured", captured: true });
+			await controller.paymentService.finalize("order_l1", payments.get("pay_l1"), { role: "customer", id: customer });
+
+			let summary = await ledger.getProviderLedgerSummary(pool, ledgerProvider);
+			assert.equal(summary.pending_funds_paise, 100000);
+			assert.equal(summary.available_balance_paise, 0);
+
+			const startRes = response();
+			await controller.updateBookingStatus({
+				params: { booking_id: bookId1 },
+				user: { role: "provider", id: ledgerProvider },
+				body: { status: "in_progress", otp: "1111" },
+			}, startRes);
+			assert.equal(startRes.statusCode, 200, JSON.stringify(startRes.data));
+
+			const compRes = response();
+			await controller.updateBookingStatus({
+				params: { booking_id: bookId1 },
+				user: { role: "provider", id: ledgerProvider },
+				body: { status: "completed", completion_otp: "2222" },
+			}, compRes);
+			assert.equal(compRes.statusCode, 200, JSON.stringify(compRes.data));
+
+			// Verify snapshotted 15% commission (15000 paise) was used, NOT changed 25% rate!
+			summary = await ledger.getProviderLedgerSummary(pool, ledgerProvider);
+			assert.equal(summary.pending_funds_paise, 0);
+			assert.equal(summary.gross_earnings_paise, 100000);
+			assert.equal(summary.commission_deducted_paise, 15000);
+			assert.equal(summary.available_balance_paise, 85000);
+			assert.equal(summary.net_earnings_paise, 85000);
+
+			// 2. Two partial refunds post-completion (40000 + 60000 paise) reverse exact 15000 paise commission.
+			const rRow1 = (await pool.query(
+				"INSERT INTO booking_refunds (booking_id, payment_id, amount_paise, request_key, state) VALUES ($1,$2,$3,$4,'pending') RETURNING *",
+				[bookId1, "pay_l1", 40000, "part1"],
+			)).rows[0];
+			refunds.push({ id: "rfnd_l1a", payment_id: "pay_l1", amount: 40000, receipt: rRow1.id, status: "processed" });
+			await controller.paymentService.reconcileRefund(rRow1.id);
+
+			const rRow2 = (await pool.query(
+				"INSERT INTO booking_refunds (booking_id, payment_id, amount_paise, request_key, state) VALUES ($1,$2,$3,$4,'pending') RETURNING *",
+				[bookId1, "pay_l1", 60000, "part2"],
+			)).rows[0];
+			refunds.push({ id: "rfnd_l1b", payment_id: "pay_l1", amount: 60000, receipt: rRow2.id, status: "processed" });
+			await controller.paymentService.reconcileRefund(rRow2.id);
+
+			summary = await ledger.getProviderLedgerSummary(pool, ledgerProvider);
+			assert.equal(summary.commission_deducted_paise, 0);
+			assert.equal(summary.refunds_deducted_paise, 100000);
+			assert.equal(summary.net_earnings_paise, 0);
+			assert.equal(summary.available_balance_paise, 0);
+
+			// 3. COD completed job -> cod_memo must stay separate from available_balance!
+			await pool.query("UPDATE platform_settings SET value = '{\"percentage\": 15, \"min_fee\": 50}'::jsonb WHERE key = 'commission_rate'");
+			const codId = randomUUID();
+			await pool.query(
+				`INSERT INTO bookings (booking_id,provider_id,user_id,service_id,date,start_time,end_time,status,address,price,payment_method,payment_status,otp,completion_otp,latitude,longitude)
+				 VALUES ($1,$2,$3,$4,'2020-03-11','09:00','10:00','in_progress','Addr',1000,'cod','pending','1111','3333',12,77)`,
+				[codId, ledgerProvider, customer, service],
+			);
+			const codComp = response();
+			await controller.updateBookingStatus({
+				params: { booking_id: codId },
+				user: { role: "provider", id: ledgerProvider },
+				body: { status: "completed", completion_otp: "3333" },
+			}, codComp);
+			assert.equal(codComp.statusCode, 200, JSON.stringify(codComp.data));
+
+			summary = await ledger.getProviderLedgerSummary(pool, ledgerProvider);
+			assert.equal(summary.cod_gross_earnings_paise, 100000);
+			assert.equal(summary.cod_commission_owed_paise, 15000);
+			assert.equal(summary.available_balance_paise, 0);
+		} finally {
+			await pool.query("UPDATE platform_settings SET value = '{\"percentage\": 15, \"min_fee\": 50}'::jsonb WHERE key = 'commission_rate'");
+		}
+	});
+
+	await t.test("financial ledger: concurrent settlement vs refund/dispute race and simulated reversal", async () => {
+		const ledger = require("../services/financialLedger");
+		const provA = randomUUID();
+		const adminUser = randomUUID();
+		await pool.query(
+			"INSERT INTO users(id,name,email,password,role,custom_id,lat,lng) VALUES($1,'Prov A',$2,'unused','provider',$3,12,77),($4,'Admin',$5,'unused','customer',$6,12,77)",
+			[
+				provA, `${provA}@example.com`, `SRV${provA.replaceAll("-", "").slice(0, 20).toUpperCase()}`,
+				adminUser, `${adminUser}@example.com`, `CUS${adminUser.replaceAll("-", "").slice(0, 20).toUpperCase()}`,
+			],
+		);
+		await pool.query("INSERT INTO providers(user_id,status) VALUES($1,'approved')", [provA]);
+
+		// Seed two completed online bookings of 1000 each -> total available = 85000 + 85000 = 170000 paise.
+		const b1 = randomUUID(), b2 = randomUUID();
+		for (const [bid, oid, pid] of [[b1, "order_c1", "pay_c1"], [b2, "order_c2", "pay_c2"]]) {
+			await pool.query(
+				`INSERT INTO bookings (booking_id,provider_id,user_id,service_id,date,start_time,end_time,status,address,price,payment_method,payment_status,razorpay_order_id,razorpay_payment_id,otp,completion_otp,latitude,longitude)
+				 VALUES ($1,$2,$3,$4,'2027-04-01','10:00','11:00','in_progress','Addr',1000,'online','paid',$5,$6,'1111','4444',12,77)`,
+				[bid, provA, customer, service, oid, pid],
+			);
+			const c = await pool.connect();
+			try {
+				await c.query("BEGIN");
+				await ledger.ensureBookingSnapshot(c, { booking_id: bid, provider_id: provA, payment_method: "online", price: 1000 }, { grossPaise: 100000n });
+				await ledger.recordOnlineCapture(c, { booking_id: bid, provider_id: provA, payment_method: "online", price: 1000, razorpay_payment_id: pid });
+				await c.query("UPDATE bookings SET status='completed', updated_at=NOW() WHERE booking_id=$1", [bid]);
+				await ledger.recordBookingCompletion(c, { booking_id: bid, provider_id: provA, payment_method: "online", price: 1000, razorpay_payment_id: pid, status: "completed" });
+				await c.query("COMMIT");
+			} finally {
+				c.release();
+			}
+		}
+
+		// Launch concurrent settlement of ALL 170000 paise AND a post-completion dispute created webhook on b1 simultaneously!
+		const sendDispute = async (evId, evName) => {
+			const payloadObj = {
+				event: evName,
+				created_at: 4000,
+				payload: { dispute: { entity: { id: "disp_race_1", payment_id: "pay_c1", amount: 100000, currency: "INR", status: "open" } } },
+			};
+			const rawBody = Buffer.from(JSON.stringify(payloadObj));
+			const sig = createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET).update(rawBody).digest("hex");
+			const hookRes = response();
+			await controller.handleRazorpayWebhook({ body: payloadObj, headers: { "x-razorpay-event-id": evId, "x-razorpay-signature": sig }, rawBody }, hookRes);
+			assert.equal(hookRes.statusCode, 200);
+			return hookRes;
+		};
+
+		// Also prepare a refund intent on b2 so we race settlement vs dispute vs refund cleanly!
+		const refRaceRow = (await pool.query(
+			"INSERT INTO booking_refunds (booking_id, payment_id, amount_paise, request_key, state) VALUES ($1,'pay_c2',50000,'race-ref','pending') RETURNING *",
+			[b2],
+		)).rows[0];
+		refunds.push({ id: "rfnd_race_2", payment_id: "pay_c2", amount: 50000, receipt: refRaceRow.id, status: "processed" });
+		const [settleOutcome, disputeOutcome, refundOutcome] = await Promise.allSettled([
+			ledger.createSimulatedSettlement(pool, {
+				providerId: provA,
+				amountPaise: 170000n,
+				idempotencyKey: "race-settle-all",
+				adminUserId: adminUser,
+			}),
+			sendDispute("ev-race-1", "payment.dispute.created"),
+			controller.paymentService.reconcileRefund(refRaceRow.id),
+		]);
+
+		// Both dispute and refund MUST succeed cleanly without PostgreSQL deadlocks (40P01)!
+		assert.equal(disputeOutcome.status, "fulfilled", disputeOutcome.reason?.stack || String(disputeOutcome.reason));
+		assert.equal(refundOutcome.status, "fulfilled", refundOutcome.reason?.stack || String(refundOutcome.reason));
+		const balAfterRace = await ledger.getProviderLedgerSummary(pool, provA);
+		assert.equal(balAfterRace.disputed_funds_paise, 85000);
+		// Refund of 50000 paise reverses 7500 commission -> net refund impact = -42500 paise.
+		assert.equal(balAfterRace.refunds_deducted_paise, 50000);
+
+		if (settleOutcome.status === "fulfilled") {
+			// Settlement won first -> dispute (-85000) + partial refund (-42500) = -127500 legitimate negative balance!
+			assert.equal(balAfterRace.available_balance_paise, -127500);
+			assert.equal(balAfterRace.settled_total_paise, 170000);
+			// Further settlements MUST fail on negative balance!
+			await assert.rejects(
+				() => ledger.createSimulatedSettlement(pool, {
+					providerId: provA,
+					amountPaise: 100n,
+					idempotencyKey: "blocked-negative",
+					adminUserId: adminUser,
+				}),
+				(err) => err.status === 409 && err.code === "INSUFFICIENT_AVAILABLE_BALANCE",
+			);
+			// Dispute lost converts disputed_hold -> chargeback_loss WITHOUT double deduction from available_balance!
+			await sendDispute("ev-race-2", "payment.dispute.lost");
+			const balAfterLoss = await ledger.getProviderLedgerSummary(pool, provA);
+			assert.equal(balAfterLoss.disputed_funds_paise, 0);
+			assert.equal(balAfterLoss.available_balance_paise, -127500);
+			assert.equal(balAfterLoss.chargebacks_deducted_paise, 85000);
+
+			// Reverse the simulated settlement -> compensating credit restores balance to +42500 (170000 - 85000 loss - 42500 refund).
+			const rev = await ledger.reverseSimulatedSettlement(pool, {
+				settlementId: settleOutcome.value.settlement.id,
+				adminUserId: adminUser,
+				reason: "Post-dispute reversal",
+			});
+			assert.equal(rev.settlement.status, "reversed");
+			const balAfterRev = await ledger.getProviderLedgerSummary(pool, provA);
+			assert.equal(balAfterRev.settled_total_paise, 0);
+			assert.equal(balAfterRev.available_balance_paise, 42500);
+		} else {
+			assert.equal(settleOutcome.reason.code, "INSUFFICIENT_AVAILABLE_BALANCE");
+			assert.equal(balAfterRace.available_balance_paise, 42500);
+		}
+	});
+
+	await t.test("financial ledger: migration handles legacy completed vs active/refunded/disputed bookings safely", async () => {
+		const migSchema = `mig_ledger_${randomUUID().replaceAll("-", "")}`;
+		await admin.query(`CREATE SCHEMA ${migSchema}`);
+		const migPool = new Pool({ connectionString: url, options: `-c search_path=${migSchema},public` });
+		try {
+			for (const table of ["users", "services", "providers", "provider_services", "availability_slots", "bookings", "provider_master_availability", "provider_date_exceptions", "reviews", "notifications", "disputes", "platform_settings"]) {
+				await migPool.query(ddl.find((query) => query.startsWith(`CREATE TABLE IF NOT EXISTS public.${table} (`)).replaceAll("public.", `${migSchema}.`));
+			}
+			await migPool.query("ALTER TABLE providers ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'pending'");
+			await migPool.query("INSERT INTO platform_settings (key, value) VALUES ('commission_rate', '{\"percentage\": 15, \"min_fee\": 50}'::jsonb) ON CONFLICT (key) DO NOTHING");
+			await migPool.query(fs.readFileSync(path.join(__dirname, "../migrations/20261011_booking_integrity.sql"), "utf8").replaceAll("public.", `${migSchema}.`));
+			await migPool.query(reliabilitySchema.replaceAll("public.", `${migSchema}.`));
+
+			const mProv = randomUUID(), mCust = randomUUID(), mSvc = randomUUID();
+			await migPool.query(
+				"INSERT INTO users(id,name,email,password,role,custom_id,lat,lng) VALUES($1,'MigP',$2,'u','provider',$3,12,77),($4,'MigC',$5,'u','customer',$6,12,77)",
+				[mProv, `${mProv}@e.com`, `SRV${mProv.replaceAll("-", "").slice(0, 20).toUpperCase()}`, mCust, `${mCust}@e.com`, `CUS${mCust.replaceAll("-", "").slice(0, 20).toUpperCase()}`],
+			);
+			await migPool.query("INSERT INTO services(id,name,description,price,slug) VALUES($1,'Svc','d',1000,'svc')", [mSvc]);
+
+			const legacyDone = randomUUID(), activePaid = randomUUID(), activePartRef = randomUUID(), activeDisp = randomUUID();
+			await migPool.query(
+				`INSERT INTO bookings (booking_id,provider_id,user_id,service_id,date,start_time,end_time,status,address,price,payment_method,payment_status,razorpay_order_id,razorpay_payment_id) VALUES
+				 ($1,$2,$3,$4,'2025-01-01','09:00','10:00','completed','A',2000,'online','paid','order_m_old','pay_m_old'),
+				 ($5,$2,$3,$4,'2027-06-01','09:00','10:00','booked','A',1000,'online','paid','order_m_act','pay_m_act'),
+				 ($6,$2,$3,$4,'2027-06-02','09:00','10:00','in_progress','A',1000,'online','partially_refunded','order_m_pr','pay_m_pr'),
+				 ($7,$2,$3,$4,'2027-06-03','09:00','10:00','confirmed','A',1200,'online','disputed','order_m_disp','pay_m_disp')`,
+				[legacyDone, mProv, mCust, mSvc, activePaid, activePartRef, activeDisp],
+			);
+			await migPool.query(
+				"INSERT INTO booking_refunds (booking_id, payment_id, amount_paise, request_key, state) VALUES ($1,'pay_m_pr',40000,'mig-pr','processed')",
+				[activePartRef],
+			);
+			await migPool.query(
+				"INSERT INTO disputes (booking_id, raised_by, provider_id, reason, status, gateway_dispute_id, gateway_dispute_status) VALUES ($1,$2,$3,'Chargeback','reviewing','disp_m1','created')",
+				[activeDisp, mCust, mProv],
+			);
+
+			const ledgerSql = require("../migrations/migrate_provider_ledger").providerLedgerSchema.replaceAll("public.", `${migSchema}.`);
+			await migPool.query(ledgerSql);
+			await migPool.query(ledgerSql); // Idempotent re-run!
+
+			const ledger = require("../services/financialLedger");
+			const migSummary = await ledger.getProviderLedgerSummary(migPool, mProv);
+			// Historical completed booking NEVER converted into withdrawable funds!
+			assert.equal(migSummary.available_balance_paise, 0);
+			assert.equal(migSummary.legacy_gross_earnings_paise, 200000);
+			assert.equal(migSummary.legacy_completed_jobs, 1);
+			// Pending escrow = 100000 (activePaid) + (100000 - 40000 = 60000) (activePartRef) = 160000 paise.
+			assert.equal(migSummary.pending_funds_paise, 160000);
+			// Disputed hold = 120000 paise from activeDisp.
+			assert.equal(migSummary.disputed_funds_paise, 120000);
+		} finally {
+			await migPool.end();
+			await admin.query(`DROP SCHEMA ${migSchema} CASCADE`);
+		}
 	});
 });

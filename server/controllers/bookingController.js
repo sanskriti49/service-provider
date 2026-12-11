@@ -30,9 +30,11 @@ BigInt.prototype.toJSON = function () {
 
 const { BookingError, assertTransition, serializeBooking, generateOtp, lockBooking } = require("../utils/bookingLifecycle");
 const { createPaymentService, verifyHmac, amountInPaise } = require("../services/paymentService");
+const financialLedger = require("../services/financialLedger");
 const paymentService = createPaymentService({
 	db,
 	gateway: razorpay,
+	ledger: financialLedger,
 	notify: async (booking, client) => {
 		if (typeof eventQueue.publish === "function") {
 			await eventQueue.publish("SEND_NOTIFICATION", {
@@ -179,6 +181,8 @@ async function createBooking(req, res) {
             throw new BookingError(409, "Booking attempt already exists");
         }
 
+        await financialLedger.ensureBookingSnapshot(client, result.rows[0], { grossPaise: BigInt(amount) });
+
         let createdNotifications = [];
         if (value.payment_method !== "online") {
             // Persist notifications within the transaction for transactional integrity
@@ -259,10 +263,14 @@ async function updateBookingStatus(req, res) {
         }
         let paymentStatus = booking.payment_status;
         if (refundPercentage > 0 && booking.payment_method === "online" && booking.payment_status === "paid") {
-            await paymentService.requestRefund(client, booking, Math.round(amountInPaise(booking.price) * refundPercentage / 100), "cancellation");
+            const refundPaise = Number((BigInt(amountInPaise(booking.price)) * BigInt(refundPercentage) + 50n) / 100n);
+            await paymentService.requestRefund(client, booking, refundPaise, "cancellation");
             paymentStatus = "refund_pending";
         } else if (status === "completed" && booking.payment_method === "cod") paymentStatus = "paid";
         const updated = await client.query("UPDATE bookings SET status=$1,payment_status=$2,action_by=$3,updated_at=NOW() WHERE booking_id=$4 RETURNING *", [status,paymentStatus,req.user.role,booking.booking_id]);
+        if (status === "completed") {
+            await financialLedger.recordBookingCompletion(client, updated.rows[0]);
+        }
         const offerReplacement = status === "cancelled" && req.user.role === "provider" &&
             (booking.status === "confirmed" || booking.status === "booked" ||
                 (booking.status === "pending" && booking.replaces_booking_id));
@@ -513,6 +521,8 @@ async function processDisputeWebhook({ event, dispute, paymentId, orderId, event
             return { status: "ok", duplicate: true };
         }
 
+        await financialLedger.lockProvider(client, booking.provider_id);
+
         const disputeId = dispute?.id || null;
         const disputeLike = disputeId ? `%${disputeId}%` : `%${paymentId}%`;
         const existingRes = disputeId
@@ -545,18 +555,20 @@ async function processDisputeWebhook({ event, dispute, paymentId, orderId, event
                     [eventKey],
                 );
             } else {
+                let savedDispute = existing;
                 if (existing) {
-                    await client.query(
+                    const updatedDispute = await client.query(
                         `UPDATE disputes SET gateway_dispute_id = COALESCE(gateway_dispute_id, $1),
                             gateway_dispute_status = COALESCE(gateway_dispute_status, 'created'),
                             gateway_event_at = GREATEST(COALESCE(gateway_event_at, 0), COALESCE($2, 0))
-                         WHERE id = $3`,
+                         WHERE id = $3 RETURNING *`,
                         [disputeId, eventAt, existing.id],
                     );
+                    savedDispute = updatedDispute.rows[0];
                 } else {
-                    await client.query(
+                    const insertedDispute = await client.query(
                         `INSERT INTO disputes (booking_id, raised_by, provider_id, reason, details, status, gateway_dispute_id, gateway_dispute_status, gateway_event_at)
-                         VALUES ($1, $2, $3, $4, $5, 'reviewing', $6, 'created', $7)`,
+                         VALUES ($1, $2, $3, $4, $5, 'reviewing', $6, 'created', $7) RETURNING *`,
                         [
                             booking.booking_id,
                             booking.user_id,
@@ -567,6 +579,7 @@ async function processDisputeWebhook({ event, dispute, paymentId, orderId, event
                             eventAt,
                         ],
                     );
+                    savedDispute = insertedDispute.rows[0];
                 }
                 if (!["refunded", "chargeback_lost"].includes(booking.payment_status)) {
                     await client.query(
@@ -574,6 +587,7 @@ async function processDisputeWebhook({ event, dispute, paymentId, orderId, event
                         [booking.booking_id],
                     );
                 }
+                await financialLedger.recordDisputeCreated(client, booking, { ...savedDispute, amount: dispute?.amount });
             }
         } else if (event === "payment.dispute.won") {
             if (existing && (existing.status === "resolved" || existing.gateway_dispute_status === "lost")) {
@@ -582,21 +596,23 @@ async function processDisputeWebhook({ event, dispute, paymentId, orderId, event
                     [eventKey],
                 );
             } else {
+                let savedDispute = existing;
                 if (existing) {
-                    await client.query(
+                    const updatedDispute = await client.query(
                         `UPDATE disputes SET status = 'rejected',
                             gateway_dispute_id = COALESCE(gateway_dispute_id, $1),
                             gateway_dispute_status = 'won',
                             gateway_event_at = GREATEST(COALESCE(gateway_event_at, 0), COALESCE($2, 0)),
                             resolution_notes = 'Gateway dispute won. Bank released funds.',
                             updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW())
-                         WHERE id = $3`,
+                         WHERE id = $3 RETURNING *`,
                         [disputeId, eventAt, existing.id],
                     );
+                    savedDispute = updatedDispute.rows[0];
                 } else {
-                    await client.query(
+                    const insertedDispute = await client.query(
                         `INSERT INTO disputes (booking_id, raised_by, provider_id, reason, details, status, resolution_notes, resolved_at, gateway_dispute_id, gateway_dispute_status, gateway_event_at)
-                         VALUES ($1, $2, $3, $4, $5, 'rejected', 'Gateway dispute won. Bank released funds.', NOW(), $6, 'won', $7)`,
+                         VALUES ($1, $2, $3, $4, $5, 'rejected', 'Gateway dispute won. Bank released funds.', NOW(), $6, 'won', $7) RETURNING *`,
                         [
                             booking.booking_id,
                             booking.user_id,
@@ -607,23 +623,28 @@ async function processDisputeWebhook({ event, dispute, paymentId, orderId, event
                             eventAt,
                         ],
                     );
+                    savedDispute = insertedDispute.rows[0];
                 }
                 const otherOpen = await client.query(
                     "SELECT 1 FROM disputes WHERE booking_id = $1 AND status IN ('opened', 'reviewing') LIMIT 1",
                     [booking.booking_id],
                 );
+                let restoredStatus = booking.payment_status;
                 if (!otherOpen.rows.length && booking.payment_status === "disputed") {
-                    const restored = await restorePaymentStatusFromRefunds(client, booking);
+                    restoredStatus = await restorePaymentStatusFromRefunds(client, booking);
                     await client.query(
                         "UPDATE bookings SET payment_status = $2, updated_at = NOW() WHERE booking_id = $1",
-                        [booking.booking_id, restored],
+                        [booking.booking_id, restoredStatus],
                     );
                 }
+                await financialLedger.recordDisputeWon(client, { ...booking, payment_status: restoredStatus }, { ...savedDispute, amount: dispute?.amount });
             }
         } else if (event === "payment.dispute.lost") {
-            const refundAmount = Math.round(Number(dispute?.amount || 0)) / 100;
+            const refundPaise = financialLedger.parsePgBigInt(Math.trunc(Number(dispute?.amount || 0)));
+            const refundAmount = financialLedger.paiseToRupees(refundPaise);
+            let savedDispute = existing;
             if (existing) {
-                await client.query(
+                const updatedDispute = await client.query(
                     `UPDATE disputes SET status = 'resolved',
                         refund_amount = $1,
                         gateway_dispute_id = COALESCE(gateway_dispute_id, $2),
@@ -631,13 +652,14 @@ async function processDisputeWebhook({ event, dispute, paymentId, orderId, event
                         gateway_event_at = GREATEST(COALESCE(gateway_event_at, 0), COALESCE($3, 0)),
                         resolution_notes = 'Gateway dispute lost. Funds debited by issuing bank.',
                         updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW())
-                     WHERE id = $4`,
+                     WHERE id = $4 RETURNING *`,
                     [refundAmount, disputeId, eventAt, existing.id],
                 );
+                savedDispute = updatedDispute.rows[0];
             } else {
-                await client.query(
+                const insertedDispute = await client.query(
                     `INSERT INTO disputes (booking_id, raised_by, provider_id, reason, details, status, refund_amount, resolution_notes, resolved_at, gateway_dispute_id, gateway_dispute_status, gateway_event_at)
-                     VALUES ($1, $2, $3, $4, $5, 'resolved', $6, 'Gateway dispute lost. Funds debited by issuing bank.', NOW(), $7, 'lost', $8)`,
+                     VALUES ($1, $2, $3, $4, $5, 'resolved', $6, 'Gateway dispute lost. Funds debited by issuing bank.', NOW(), $7, 'lost', $8) RETURNING *`,
                     [
                         booking.booking_id,
                         booking.user_id,
@@ -649,11 +671,13 @@ async function processDisputeWebhook({ event, dispute, paymentId, orderId, event
                         eventAt,
                     ],
                 );
+                savedDispute = insertedDispute.rows[0];
             }
             await client.query(
                 "UPDATE bookings SET payment_status = 'chargeback_lost', updated_at = NOW() WHERE booking_id = $1",
                 [booking.booking_id],
             );
+            await financialLedger.recordDisputeLost(client, { ...booking, payment_status: "chargeback_lost" }, { ...savedDispute, amount: dispute?.amount });
         }
 
         await client.query("COMMIT");
