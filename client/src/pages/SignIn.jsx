@@ -75,13 +75,15 @@ const SignIn = () => {
 			author: "Expert Hands",
 		},
 	];
-	const [haiku, setHaiku] = useState(
+	const [haiku] = useState(
 		HAIKUS[Math.floor(Math.random() * HAIKUS.length)],
 	);
 
 	const handleChange = (e) => {
 		setForm({ ...form, [e.target.name]: e.target.value });
 	};
+
+	const handleGoogleResponseRef = useRef(null);
 
 	useEffect(() => {
 		const initGoogle = () => {
@@ -91,7 +93,7 @@ const SignIn = () => {
 			) {
 				window.google.accounts.id.initialize({
 					client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-					callback: handleGoogleResponse,
+					callback: (res) => handleGoogleResponseRef.current?.(res),
 					itp_support: true,
 				});
 
@@ -146,6 +148,7 @@ const SignIn = () => {
 			}
 		}
 	};
+	handleGoogleResponseRef.current = handleGoogleResponse;
 
 	const handleSubmit = async (e) => {
 		e.preventDefault();

@@ -1,5 +1,5 @@
 import { createRequestGuard } from "../../utils/serviceLocation";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -64,20 +64,43 @@ export default function SavedAddressesModal({
 		lockScroll: true,
 	});
 
-	const fetchAddresses = async () => {
+	const onUpdateRef = useRef(onUpdate);
+	onUpdateRef.current = onUpdate;
+	const addressesLengthRef = useRef(addresses.length);
+	addressesLengthRef.current = addresses.length;
+
+	const fetchAddresses = useCallback(async () => {
 		try {
 			setLoading(true);
 			const res = await api.get("/api/account/addresses");
 			const list = res.data?.addresses || [];
 			setAddresses(list);
-			if (onUpdate) onUpdate(list);
+			if (onUpdateRef.current) onUpdateRef.current(list);
 		} catch (err) {
 			console.error("Failed to load addresses:", err);
 			toast.error("Could not load your saved addresses.");
 		} finally {
 			setLoading(false);
 		}
-	};
+	}, []);
+
+	const resetForm = useCallback(() => {
+		locationRequests.current.cancel();setLocating(false);
+		setFormData({
+			label: "Home",
+			full_address: "",
+			street: "",
+			landmark: "",
+			city: "Bengaluru",
+			state: "Karnataka",
+			postal_code: "",
+			lat: null,
+			lng: null,
+			is_default: addressesLengthRef.current === 0,
+		});
+		setEditingId(null);
+		setShowForm(false);
+	}, []);
 
 	useEffect(() => {
 		if (!isOpen) {locationRequests.current.cancel();setLocating(false);}
@@ -91,25 +114,7 @@ export default function SavedAddressesModal({
 			}
 			setEditingId(null);
 		}
-	}, [isOpen, startWithAdd]);
-
-	const resetForm = () => {
-		locationRequests.current.cancel();setLocating(false);
-		setFormData({
-			label: "Home",
-			full_address: "",
-			street: "",
-			landmark: "",
-			city: "Bengaluru",
-			state: "Karnataka",
-			postal_code: "",
-			lat: null,
-			lng: null,
-			is_default: addresses.length === 0,
-		});
-		setEditingId(null);
-		setShowForm(false);
-	};
+	}, [isOpen, startWithAdd, fetchAddresses, resetForm]);
 
 	const handleEdit = (addr) => {
 		locationRequests.current.cancel();setLocating(false);

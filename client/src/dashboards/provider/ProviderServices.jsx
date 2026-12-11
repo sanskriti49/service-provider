@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import {
@@ -34,13 +34,6 @@ const DAYS_OF_WEEK = [
 	{ label: "Fri", value: 5 },
 	{ label: "Sat", value: 6 },
 ];
-
-const formatCurrency = (n) =>
-	new Intl.NumberFormat("en-IN", {
-		style: "currency",
-		currency: "INR",
-		maximumFractionDigits: 0,
-	}).format(n || 0);
 
 export default function ProviderServices() {
 	const { user } = useAuth();
@@ -188,7 +181,7 @@ export default function ProviderServices() {
 					? "Service is live on marketplace"
 					: "Service visibility paused",
 			);
-		} catch (err) {
+		} catch {
 			toast.error("Failed to update visibility");
 		} finally {
 			setUpdatingId(null);

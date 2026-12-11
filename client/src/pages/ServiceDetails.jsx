@@ -90,7 +90,7 @@ const ServiceDetails = () => {
 						: prev,
 				);
 			}
-		} catch (_) {
+		} catch {
 			// keep initial
 		}
 	};
@@ -1022,7 +1022,7 @@ const ProviderCard = ({
 				onClose={() => setShowReviewModal(false)}
 				providerId={provider.user_id || provider.id}
 				providerName={provider.name}
-				onReviewSubmitted={(newReview) => {
+				onReviewSubmitted={() => {
 					loadReviews();
 				}}
 			/>

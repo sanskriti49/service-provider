@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { createPortal } from "react-dom";
+import React, { useState, useCallback } from "react";
 import { motion } from "framer-motion";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import {
 	Calendar,
@@ -61,8 +61,6 @@ export default function BookingDetailsSheet({
 	const localStr = `${datePart.replace(/-/g, "/")} ${booking.start_time || "00:00:00"}`;
 	const bdt = new Date(localStr);
 	const now = new Date();
-	const GRACE = 20 * 60000;
-	const isPastStart = !isNaN(bdt.getTime()) && now > bdt.getTime() + GRACE;
 	const confirmed = ["booked", "confirmed"].includes(booking.status);
 	const startsAt = Date.parse(`${datePart}T${booking.start_time?.slice(0, 5)}:00+05:30`);
 	const canCancelConfirmed = startsAt - now.getTime() >= 2 * 60 * 60 * 1000;

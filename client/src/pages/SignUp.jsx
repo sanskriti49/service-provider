@@ -78,13 +78,15 @@ const SignUp = () => {
 		},
 	];
 
-	const [haiku, setHaiku] = useState(
+	const [haiku] = useState(
 		HAIKUS[Math.floor(Math.random() * HAIKUS.length)],
 	);
 
 	const handleChange = (e) => {
 		setForm({ ...form, [e.target.name]: e.target.value });
 	};
+	const handleGoogleResponseRef = useRef(null);
+
 	useEffect(() => {
 		const initGoogle = () => {
 			if (
@@ -93,7 +95,7 @@ const SignUp = () => {
 			) {
 				window.google.accounts.id.initialize({
 					client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-					callback: handleGoogleResponse,
+					callback: (res) => handleGoogleResponseRef.current?.(res),
 					itp_support: true,
 				});
 
@@ -132,7 +134,7 @@ const SignUp = () => {
 				navigator.geolocation.getCurrentPosition(resolve, reject, {
 					timeout: 5000,
 				});
-			}).catch((err) =>
+			}).catch(() =>
 				console.log("Location denied by user, moving forward without it."),
 			);
 			if (position) {
@@ -160,6 +162,7 @@ const SignUp = () => {
 			toast.error("Google authentication failed. Please try again.");
 		}
 	};
+	handleGoogleResponseRef.current = handleGoogleResponse;
 
 	const handleSubmit = async (e) => {
 		e.preventDefault();

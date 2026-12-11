@@ -2,7 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const cache = require("../utils/cache");
 
-test("cache: set and get returns cached value", () => {
+test("cache: set and get returns cached value", (t) => {
+	const now = 1_000_000;
+	t.mock.method(Date, "now", () => now);
 	cache.set("test_key", { name: "Alice" }, 1000);
 	const value = cache.get("test_key");
 	assert.deepStrictEqual(value, { name: "Alice" });
@@ -26,8 +28,11 @@ test("cache: delPattern removes all keys matching substring pattern", () => {
 	assert.strictEqual(cache.get("services_all"), "s1");
 });
 
-test("cache: expired item returns null", async () => {
-	cache.set("expiring_key", "hello", 20); // 20ms TTL
-	await new Promise((resolve) => setTimeout(resolve, 35));
+test("cache: expired item returns null", (t) => {
+	let now = 1_000_000;
+	t.mock.method(Date, "now", () => now);
+	cache.set("expiring_key", "hello", 20);
+	assert.strictEqual(cache.get("expiring_key"), "hello");
+	now += 21;
 	assert.strictEqual(cache.get("expiring_key"), null);
 });

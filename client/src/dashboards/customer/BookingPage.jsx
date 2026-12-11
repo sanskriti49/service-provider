@@ -567,8 +567,10 @@ export default function BookingPage() {
 			});
 	}, [groupedSlots]);
 
-	const currentDay = days.find((d) => d.date === selectedDate) || null;
-	const visibleSlots = currentDay?.open || [];
+	const visibleSlots = useMemo(
+		() => days.find((d) => d.date === selectedDate)?.open || [],
+		[days, selectedDate],
+	);
 
 	useEffect(() => {
 		if (selectedDate || days.length === 0) return;

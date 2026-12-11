@@ -5,13 +5,7 @@ import {
 	CheckCircle2,
 	User,
 } from "lucide-react";
-
-export const MODERATION_STATUS_BADGES = {
-	pending: "bg-rose-500/10 text-rose-300 border-rose-500/20",
-	investigating: "bg-amber-500/10 text-amber-300 border-amber-500/20",
-	actioned: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
-	dismissed: "bg-slate-500/10 text-slate-400 border-slate-500/20",
-};
+import { MODERATION_STATUS_BADGES } from "./queueBadges";
 
 export default function ModerationQueue({
 	reports,

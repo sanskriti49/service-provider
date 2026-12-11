@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
 	Bell,
@@ -118,7 +118,7 @@ export default function NotificationsPage() {
 		return "/dashboard";
 	}, [user?.role]);
 
-	const fetchNotifications = async () => {
+	const fetchNotifications = useCallback(async () => {
 		const token = localStorage.getItem("token");
 		if (!token) {
 			navigate("/login");
@@ -145,7 +145,7 @@ export default function NotificationsPage() {
 		} finally {
 			setLoading(false);
 		}
-	};
+	}, [navigate]);
 
 	useEffect(() => {
 		fetchNotifications();
@@ -162,7 +162,7 @@ export default function NotificationsPage() {
 		return () => {
 			window.removeEventListener("app:notification", handleRealtime);
 		};
-	}, []);
+	}, [fetchNotifications]);
 
 	const handleMarkAsRead = async (id) => {
 		const token = localStorage.getItem("token");
@@ -194,7 +194,7 @@ export default function NotificationsPage() {
 			setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
 			setUnreadCount(0);
 			toast.success("All notifications marked as read");
-		} catch (err) {
+		} catch {
 			toast.error("Failed to mark all as read");
 		}
 	};
@@ -211,7 +211,7 @@ export default function NotificationsPage() {
 			});
 			setNotifications((prev) => prev.filter((n) => n.id !== id));
 			toast.success("Notification removed");
-		} catch (err) {
+		} catch {
 			toast.error("Failed to delete notification");
 		}
 	};
@@ -227,7 +227,7 @@ export default function NotificationsPage() {
 			});
 			setNotifications((prev) => prev.filter((n) => !n.is_read));
 			toast.success("Cleared read notifications");
-		} catch (err) {
+		} catch {
 			toast.error("Failed to clear read notifications");
 		}
 	};

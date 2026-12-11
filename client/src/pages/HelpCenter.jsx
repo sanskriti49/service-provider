@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Search, LifeBuoy, ChevronRight } from "lucide-react";
@@ -304,7 +304,7 @@ const HelpCenter = () => {
 		};
 	}, []);
 
-	const handleKycClick = () => {
+	const handleKycClick = useCallback(() => {
 		if (!user) {
 			navigate("/auth/signin?role=provider");
 			return;
@@ -314,7 +314,7 @@ const HelpCenter = () => {
 		} else {
 			navigate("/apply-provider");
 		}
-	};
+	}, [user, navigate]);
 
 	const handleOpenTicket = (category = "general") => {
 		setTicketCategory(category);
@@ -453,7 +453,7 @@ const HelpCenter = () => {
 				to: "/apply-provider",
 			},
 		];
-	}, [userRole, user]);
+	}, [userRole, user, handleKycClick]);
 
 	// Search: every word must appear in the question, answer or category name
 	const terms = useMemo(

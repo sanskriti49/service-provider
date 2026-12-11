@@ -21,9 +21,12 @@ test("apiCache: clear empties cache", () => {
 	assert.strictEqual(apiCache.get("k2"), null);
 });
 
-test("apiCache: expired item returns null", async () => {
+test("apiCache: expired item returns null", (t) => {
+	let now = 1_000_000;
+	t.mock.method(Date, "now", () => now);
 	apiCache.set("short_lived", "expired", 20);
-	await new Promise((r) => setTimeout(r, 35));
+	assert.strictEqual(apiCache.get("short_lived"), "expired");
+	now += 21;
 	assert.strictEqual(apiCache.get("short_lived"), null);
 });
 

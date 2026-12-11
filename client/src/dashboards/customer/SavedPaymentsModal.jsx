@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -51,27 +51,30 @@ export default function SavedPaymentsModal({ isOpen, onClose, onUpdate }) {
 		lockScroll: true,
 	});
 
-	const fetchPaymentMethods = async () => {
+	const onUpdateRef = useRef(onUpdate);
+	onUpdateRef.current = onUpdate;
+
+	const fetchPaymentMethods = useCallback(async () => {
 		try {
 			setLoading(true);
 			const res = await api.get("/api/account/payment-methods");
 			const list = res.data?.payment_methods || [];
 			setPaymentMethods(list);
-			if (onUpdate) onUpdate(list);
+			if (onUpdateRef.current) onUpdateRef.current(list);
 		} catch (err) {
 			console.error("Failed to load payment methods:", err);
 			toast.error("Could not load your saved payment methods.");
 		} finally {
 			setLoading(false);
 		}
-	};
+	}, []);
 
 	useEffect(() => {
 		if (isOpen) {
 			fetchPaymentMethods();
 			setShowForm(false);
 		}
-	}, [isOpen]);
+	}, [isOpen, fetchPaymentMethods]);
 
 	const resetForm = () => {
 		setFormData({

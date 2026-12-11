@@ -7,7 +7,7 @@ import {
 	RefreshCw,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MODERATION_STATUS_BADGES } from "./ModerationQueue";
+import { MODERATION_STATUS_BADGES } from "./queueBadges";
 
 export default function ReportDrawer({
 	selectedReport,

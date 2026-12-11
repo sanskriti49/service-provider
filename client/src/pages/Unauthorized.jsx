@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { toast } from "sonner";
 import { useAuth } from "../contexts/AuthContext";
 import ConfirmDialog from "../ui/ConfirmDialog";
 

@@ -267,7 +267,7 @@ export default function ProviderSettings() {
 			}
 		};
 		fetchUserData();
-	}, []);
+	}, [syncUser]);
 
 	useEffect(() => {
 		if (!authUser || !Object.keys(authUser).length) return;
@@ -299,7 +299,7 @@ export default function ProviderSettings() {
 				availability: activeAvailability,
 			});
 			toast.success("Working schedule updated!");
-		} catch (err) {
+		} catch {
 			toast.error("Failed to update schedule");
 		} finally {
 			setScheduleLoading(false);
@@ -318,7 +318,7 @@ export default function ProviderSettings() {
 				if (typeof dbAvailability === "string") {
 					try {
 						dbAvailability = JSON.parse(dbAvailability);
-					} catch (e) {
+					} catch {
 						dbAvailability = [];
 					}
 				}

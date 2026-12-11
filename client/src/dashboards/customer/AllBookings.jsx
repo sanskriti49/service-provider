@@ -257,10 +257,10 @@ function OtpStub({ code, label = "Completion code" }) {
 }
 
 function RowButton({
+	icon: Icon,
 	onClick,
 	tone = "neutral",
 	disabled,
-	icon: Icon,
 	children,
 }) {
 	const tones = {
@@ -580,7 +580,10 @@ export default function AllBookings() {
 
 	// Dashboard shell shares every booking through <Outlet context>. Used only for the summary strip.
 	const outlet = useOutletContext() || {};
-	const shellBookings = Array.isArray(outlet.bookings) ? outlet.bookings : [];
+	const shellBookings = useMemo(
+		() => (Array.isArray(outlet.bookings) ? outlet.bookings : []),
+		[outlet.bookings],
+	);
 
 	const [confirmConfig, setConfirmConfig] = useState({
 		isOpen: false,
