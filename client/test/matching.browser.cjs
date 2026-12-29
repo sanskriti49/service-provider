@@ -245,8 +245,11 @@ test('discovery to booking keeps customer coordinates isolated', {
   }).filter({
     visible: true
   }).first().click();
+  // The first attempt's message can still be on screen, so wait for this booking's own response.
+  const secondBooking = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/bookings');
   await confirm.click();
-  await page.getByText('Fixture captured; no booking persisted').waitFor();
+  await secondBooking;
+  await page.getByText('Fixture captured; no booking persisted').first().waitFor();
   assert.equal(bookings.length, 2);
   assert.equal(bookings[1].latitude, 20.076);
   assert.equal(bookings[1].longitude, 73.8777);
@@ -269,7 +272,10 @@ test('discovery to booking keeps customer coordinates isolated', {
   assert.equal(await page.getByRole('radio',{checked:true}).count(),0,'No location is selected implicitly');
   await page.getByRole('radio',{name:'Confirmed second address, Pune',exact:true}).click();
   assert.equal(await page.getByRole('radio',{checked:true}).count(),1);
+  // The chosen option already shows this address, so wait for the save itself and for the picker to close.
+  const savedAddress=page.waitForResponse(response=>response.request().method()==='PATCH'&&response.url().endsWith('/address'));
   await page.getByRole('button',{name:'Save address',exact:true}).click();
+  await savedAddress;await choices.first().waitFor({state:'detached'});
   await page.getByText('Confirmed second address, Pune',{exact:true}).waitFor();
   assert.deepEqual(addressUpdates,[{latitude:20.076,longitude:73.8777,address:'Confirmed second address, Pune'}]);
   failAvailability = true;

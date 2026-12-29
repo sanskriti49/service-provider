@@ -19,6 +19,9 @@ function mockResponse() {
 }
 
 function createRecoveryHarness() {
+	// The controller only builds its gateway client when keys exist; the client itself is mocked below.
+	process.env.RAZORPAY_KEY_ID = "rzp_test_unit";
+	process.env.RAZORPAY_KEY_SECRET = "unit-secret";
 	const customerId = "22222222-2222-4222-8222-222222222222";
 	const otherCustomerId = "77777777-7777-4777-8777-777777777777";
 	const providerId = "11111111-1111-4111-8111-111111111111";

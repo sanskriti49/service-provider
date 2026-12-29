@@ -1,6 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert");
 
+// These are unit tests: never reach a real bucket with the developer's own keys.
+for (const name of ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_ENDPOINT_URL_S3", "S3_ENDPOINT"]) delete process.env[name];
+
 test("kyc: Document type validation allows only authorized identification types", () => {
 	const validDocTypes = ["aadhaar", "driving_license", "certificate"];
 	const isValidDocType = (docType) => validDocTypes.includes(docType);

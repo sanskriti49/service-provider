@@ -50,7 +50,10 @@ test('support and KYC browser workflows with isolated fixtures', { skip: process
     await page.getByPlaceholder('Type your response to support staff...').fill('Synthetic reply');
     await page.getByRole('button', { name: 'Send Reply' }).click();
     await page.getByText('Reply temporarily unavailable').waitFor();
+    // The unsent reply is still in the box, so its text alone does not prove the retry went out.
+    const retried = page.waitForResponse(response => response.url().endsWith('/reply') && response.ok());
     await page.getByRole('button', { name: 'Send Reply' }).click();
+    await retried;
     await page.getByText('Synthetic reply', { exact: true }).waitFor();
     assert.equal(replyIds.length, 2); assert.equal(replyIds[0], replyIds[1]); assert(replyIds[0]);
     await page.close();
