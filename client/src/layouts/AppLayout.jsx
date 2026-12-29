@@ -41,15 +41,12 @@ export default function AppLayout() {
 		};
 	}, [pathname]);
 
-	const isServiceDetails = pathname.startsWith("/services/") && pathname !== "/services";
-
 	return (
 		<div
-			className="relative min-h-screen flex flex-col bg-cover bg-center bg-no-repeat w-full"
-			style={{ backgroundImage: "url('/images/background.webp')" }}
+			className="relative min-h-screen flex flex-col w-full"
 		>
 			<ScrollToTop />
-			{!isServiceDetails && <Navbar />}
+			<Navbar />
 			<main
 				ref={mainRef}
 				className="flex-grow flex flex-col w-full max-w-[100vw]"
@@ -58,8 +55,7 @@ export default function AppLayout() {
 					<Outlet />
 				</Suspense>
 			</main>
-			{!isServiceDetails && <Footer />}
+			<Footer />
 		</div>
 	);
 }
-

@@ -125,8 +125,8 @@ export default function ChatPanel({ booking, user, socket, connection, cache, on
 				<div className="tg-chat-avatar" aria-hidden="true">{initials}</div>
 				<div className="min-w-0 flex-1">
 					<p className="tg-chat-eyebrow">Booking conversation</p>
-					<h2 id="chat-title" className="truncate text-lg font-semibold text-white">{peer}</h2>
-					<p id="chat-description" className="mt-1 flex items-center gap-1.5 text-xs text-stone-400"><LockKeyhole size={11} aria-hidden="true" /> Just you and your {user.role === "provider" ? "customer" : "provider"}</p>
+					<h2 id="chat-title" className="truncate text-lg font-semibold text-ink">{peer}</h2>
+					<p id="chat-description" className="mt-1 flex items-center gap-1.5 text-xs text-ink-2"><LockKeyhole size={11} aria-hidden="true" /> Just you and your {user.role === "provider" ? "customer" : "provider"}</p>
 				</div>
 				<div className="tg-chat-actions">
 					<button
@@ -150,8 +150,8 @@ export default function ChatPanel({ booking, user, socket, connection, cache, on
 				onClose={() => setShowReport(false)}
 			/>
 			<div className="tg-chat-booking">
-				<div className="min-w-0"><p className="truncate text-sm font-medium text-stone-200">{booking.service_name || "Your service booking"}</p>
-					<p className="mt-1 text-[11px] text-stone-400">{booking.date ? new Date(booking.date).toLocaleDateString([], { day: "numeric", month: "short" }) : "Scheduled service"}<span className="mx-2 text-stone-600">/</span><span className="font-mono">#{booking.booking_id.slice(0, 8).toUpperCase()}</span></p></div>
+				<div className="min-w-0"><p className="truncate text-sm font-medium text-ink">{booking.service_name || "Your service booking"}</p>
+					<p className="mt-1 text-xs text-ink-2">{booking.date ? new Date(booking.date).toLocaleDateString([], { day: "numeric", month: "short" }) : "Scheduled service"}<span className="mx-2 text-ink-3">/</span><span className="font-mono">#{booking.booking_id.slice(0, 8).toUpperCase()}</span></p></div>
 				<span className="tg-chat-status">{(booking.status || "booked").replaceAll("_", " ")}</span>
 			</div>
 			{connection !== "connected" && <div role="status" className="tg-chat-connection"><WifiOff size={13} />{connection === "expired" ? "Session expired. Sign in again to reconnect." : "Reconnecting… Messages also sync when you return."}</div>}
@@ -166,8 +166,8 @@ export default function ChatPanel({ booking, user, socket, connection, cache, on
 				{chat.ready && !chat.messages.length && <div className="tg-chat-empty">
 					<div className="tg-chat-empty-art"><MessageCircle size={32} strokeWidth={1.4} /><span aria-hidden="true">✦</span></div>
 					<p className="tg-chat-eyebrow">A little hello goes a long way</p>
-					<h3 className="font-mackinac text-2xl text-white">Good service starts<br />with a conversation.</h3>
-					<p className="mx-auto mt-3 max-w-64 text-sm leading-relaxed text-stone-400">Share arrival details, ask a question, or simply say hello to {peer.split(" ")[0]}.</p>
+					<h3 className="font-display text-2xl text-ink">Good service starts<br />with a conversation.</h3>
+					<p className="mx-auto mt-3 max-w-64 text-sm leading-relaxed text-ink-2">Share arrival details, ask a question, or simply say hello to {peer.split(" ")[0]}.</p>
 					<button type="button" className="tg-chat-starter" onClick={() => { chat.setDraft("Hi! I’d like to check a few details about our booking."); input.current?.focus(); }}>Say hello <ArrowUp size={13} /></button>
 				</div>}
 				<ol className="tg-chat-messages" aria-label="Message history">

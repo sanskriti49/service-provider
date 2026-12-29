@@ -23,11 +23,6 @@ const MAX_MESSAGE = 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const FIELD_ORDER = ["user_name", "user_email", "subject", "message"];
 
-/* Palette: one violet family.
-   ground  #DCD3FF   page
-   panel   #EDE8FF   side card, soft fills
-   ink     #1A1244   text
-   brand   #4A2BE0   buttons, focus, links */
 
 const topics = [
 	{
@@ -70,11 +65,10 @@ const replyMessages = {
 };
 
 const trustPoints = [
-	"Verified & trained professionals",
-	"Fast, same-day bookings",
-	"Transparent pricing, no hidden fees",
-	"Safe home service experience",
-	"24×7 support & hassle-free rebooking",
+	"Prices shown before you book",
+	"Providers' ID documents are reviewed",
+	"Pay online or in cash, where offered",
+	"Four-digit codes start and finish each job",
 ];
 
 const emptyForm = { subject: "", user_name: "", user_email: "", message: "" };
@@ -92,20 +86,20 @@ const validate = (v) => {
 };
 
 const inputCls = (hasError) =>
-	`w-full rounded-xl border-2 bg-white px-4 py-3 text-base text-[#1A1244] outline-none transition-[border-color,box-shadow] placeholder:text-[#1A1244]/45 focus:ring-4 ${
+	`w-full rounded-xl border-2 bg-sheet px-4 py-3 text-base text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink/45 focus:ring-4 ${
 		hasError
-			? "border-rose-600 focus:ring-rose-600/20"
-			: "border-[#1A1244]/15 hover:border-[#1A1244]/30 focus:border-[#4A2BE0] focus:ring-[#4A2BE0]/20"
+			? "border-rust/50 focus:ring-rust/20"
+			: "border-line-2 hover:border-line-2 focus:border-genie focus:ring-genie/20"
 	}`;
 
-const labelCls = "mb-1.5 block text-sm font-bold text-[#1A1244]";
+const labelCls = "mb-1.5 block text-sm font-bold text-ink";
 
 const FieldError = ({ id, children }) =>
 	children ? (
 		<p
 			id={id}
 			role="alert"
-			className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-rose-700"
+			className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-rust"
 		>
 			<CircleAlert className="h-4 w-4 shrink-0" />
 			{children}
@@ -182,7 +176,7 @@ export default function ContactSection() {
 			success: "Message sent",
 			error: "Message not sent. Check your connection and try again.",
 			className:
-				"bricolage-grotesque rounded-xl bg-[#1A1244] px-5 py-4 text-base font-semibold text-white",
+				"bricolage-grotesque rounded-xl bg-ink px-5 py-4 text-base font-semibold",
 		});
 
 		request
@@ -196,29 +190,29 @@ export default function ContactSection() {
 	};
 
 	return (
-		<div className="bricolage-grotesque min-h-screen w-full bg-[#DCD3FF] px-5 py-12 text-[#1A1244] sm:px-10 sm:py-16">
-			<div className="mx-auto max-w-6xl">
+		<div className="w-full py-14 text-ink sm:py-20">
+			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				{/* Header: text on the left, illustration on the right, no boxed panel */}
 				<header className="flex items-end justify-between gap-8">
 					<div className="max-w-xl">
-						<h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
+						<h2 className="font-display text-4xl sm:text-6xl">
 							Contact us
-						</h1>
-						<p className="mt-3 text-lg leading-relaxed text-[#1A1244]/80">
+						</h2>
+						<p className="mt-3 text-lg leading-relaxed text-ink/80">
 							Have a question, a problem with a booking, or an idea? Send us a
 							message and we&rsquo;ll reply by email.
 						</p>
 					</div>
 					<ServiceIllustration
 						scene="support"
-						className="hidden h-auto w-44 shrink-0 sm:block lg:w-56"
+						className="hidden h-auto w-56 shrink-0 sm:block lg:w-72"
 					/>
 				</header>
 
 				{/* Both columns stretch to the same height, so nothing is left hanging */}
 				<div className="mt-8 grid gap-6 lg:grid-cols-[3fr_2fr] lg:gap-8">
 					{/* Form card */}
-					<main className="flex flex-col justify-center rounded-3xl bg-white p-6 shadow-sm sm:p-10">
+					<main className="flex flex-col justify-center rounded-3xl glass p-6 sm:p-10">
 						<AnimatePresence mode="wait" initial={false}>
 							{sent ? (
 								<motion.div
@@ -231,22 +225,22 @@ export default function ContactSection() {
 								>
 									<CheckCircle2
 										aria-hidden="true"
-										className="mx-auto h-14 w-14 text-[#4A2BE0]"
+										className="mx-auto h-14 w-14 text-ink"
 										strokeWidth={1.75}
 									/>
 									<h2
 										ref={thanksRef}
 										tabIndex={-1}
-										className="mt-5 text-3xl font-extrabold tracking-tight outline-none"
+										className="mt-5 text-3xl outline-none font-display"
 									>
 										Message sent, {sent.name}
 									</h2>
-									<p className="mx-auto mt-4 max-w-md text-lg leading-relaxed text-[#1A1244]/85">
+									<p className="mx-auto mt-4 max-w-md text-lg leading-relaxed text-ink/85">
 										{sent.reply}
 									</p>
-									<p className="mt-4 text-base text-[#1A1244]/70">
+									<p className="mt-4 text-base text-ink/70">
 										A confirmation is on its way to{" "}
-										<span className="font-semibold text-[#1A1244]">
+										<span className="font-semibold text-ink">
 											{sent.email}
 										</span>
 										.
@@ -254,7 +248,7 @@ export default function ContactSection() {
 									<button
 										type="button"
 										onClick={() => setSent(null)}
-										className="mt-8 cursor-pointer rounded-xl border-2 border-[#1A1244] px-6 py-3 text-base font-bold transition-colors hover:bg-[#1A1244] hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#4A2BE0]/40"
+										className="mt-8 cursor-pointer rounded-xl border-2 border-line-2 px-6 py-3 text-base font-bold transition-colors hover:bg-ink hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-genie/40"
 									>
 										Send another message
 									</button>
@@ -278,10 +272,10 @@ export default function ContactSection() {
 									/>
 
 									<div className="mb-2">
-										<h2 className="text-2xl font-extrabold tracking-tight">
+										<h2 className="text-2xl font-display">
 											Send us a message
 										</h2>
-										<p className="mt-1 text-sm text-[#1A1244]/70">
+										<p className="mt-1 text-sm text-ink/70">
 											All fields are required.
 										</p>
 									</div>
@@ -368,7 +362,7 @@ export default function ContactSection() {
 													<option
 														key={t.value}
 														value={t.value}
-														className="text-[#1A1244]"
+														className="text-ink"
 													>
 														{t.label}
 													</option>
@@ -376,13 +370,13 @@ export default function ContactSection() {
 											</select>
 											<ChevronDown
 												aria-hidden="true"
-												className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#1A1244]/60"
+												className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink/60"
 											/>
 										</div>
 										{activeTopic && !showError("subject") && (
 											<p
 												id="subject-hint"
-												className="mt-1.5 text-sm text-[#1A1244]/70"
+												className="mt-1.5 text-sm text-ink/70"
 											>
 												{activeTopic.hint}
 											</p>
@@ -418,8 +412,8 @@ export default function ContactSection() {
 											<span
 												className={`ml-auto mt-1.5 text-sm tabular-nums ${
 													form.message.length > MAX_MESSAGE - 50
-														? "font-bold text-rose-700"
-														: "text-[#1A1244]/65"
+														? "font-bold text-rust"
+														: "text-ink/65"
 												}`}
 											>
 												{form.message.length}/{MAX_MESSAGE}
@@ -430,7 +424,7 @@ export default function ContactSection() {
 									<button
 										type="submit"
 										disabled={loading}
-										className="inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-[#4A2BE0] px-8 py-3.5 text-base font-bold text-white transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#4A2BE0]/40 focus-visible:ring-offset-2 enabled:hover:bg-[#1A1244] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
+										className="inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-genie px-8 py-3.5 text-base font-bold text-white transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-genie/40 focus-visible:ring-offset-2 enabled:hover:bg-ink disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
 									>
 										{loading ? (
 											<>
@@ -447,9 +441,9 @@ export default function ContactSection() {
 					</main>
 
 					{/* Side card: one panel, same height as the form, help link pinned to its base */}
-					<aside className="flex flex-col rounded-3xl bg-[#EDE8FF] p-6 sm:p-10">
-						<h2 className="text-2xl font-extrabold tracking-tight">
-							Why book with TaskGenie
+					<aside className="flex flex-col rounded-2xl bg-genie-tint p-6 sm:p-10">
+						<h2 className="text-2xl font-display">
+							What you can count on
 						</h2>
 						<ul className="mt-6 space-y-4">
 							{trustPoints.map((item) => (
@@ -459,7 +453,7 @@ export default function ContactSection() {
 								>
 									<span
 										aria-hidden="true"
-										className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#4A2BE0] text-white"
+										className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-genie text-white"
 									>
 										<Check className="h-3.5 w-3.5" strokeWidth={3.5} />
 									</span>
@@ -470,16 +464,16 @@ export default function ContactSection() {
 
 						<Link
 							to="/help"
-							className="group mt-10 block rounded-2xl bg-white p-5 transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#4A2BE0]/40 lg:mt-auto"
+							className="group mt-10 block rounded-2xl bg-sheet p-5 transition-shadow hover:shadow-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-genie/40 lg:mt-auto"
 						>
-							<span className="block text-lg font-extrabold tracking-tight">
+							<span className="block text-lg font-bold tracking-tight">
 								Looking for a quick answer?
 							</span>
-							<span className="mt-1 block text-[15px] leading-relaxed text-[#1A1244]/80">
+							<span className="mt-1 block text-[15px] leading-relaxed text-ink/80">
 								The Help Center covers payments, refunds, and bookings, so you
 								may not need to wait for a reply.
 							</span>
-							<span className="mt-3 inline-block text-[15px] font-bold text-[#4A2BE0] underline decoration-2 underline-offset-4 group-hover:text-[#1A1244]">
+							<span className="mt-3 inline-block text-[15px] font-bold text-genie underline decoration-2 underline-offset-4">
 								Visit Help Center
 							</span>
 						</Link>

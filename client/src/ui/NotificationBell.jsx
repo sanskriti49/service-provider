@@ -1,18 +1,9 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-	Bell,
-	CalendarCheck,
-	Star,
-	CheckCheck,
-	ChevronRight,
-	Sparkles,
-	Clock,
-	Check,
-	LifeBuoy,
-} from "lucide-react";
+import { Bell, CalendarCheck, LifeBuoy, Star } from "lucide-react";
 import { getSocket } from "../utils/socket";
 import { API_URL } from "../config";
+import { noticeText } from "../utils/noticeText";
 
 function timeAgo(dateString) {
 	if (!dateString) return "";
@@ -28,29 +19,11 @@ function timeAgo(dateString) {
 	return `${days}d ago`;
 }
 
-function getNotificationBadge(type) {
-	if (type?.includes("support") || type?.includes("ticket")) {
-		return {
-			icon: <LifeBuoy size={16} className="text-sky-600" />,
-			bg: "bg-sky-50 border-sky-100",
-		};
-	}
-	if (type?.includes("booking")) {
-		return {
-			icon: <CalendarCheck size={16} className="text-violet-600" />,
-			bg: "bg-violet-50 border-violet-100",
-		};
-	}
-	if (type?.includes("review")) {
-		return {
-			icon: <Star size={16} className="text-amber-500" />,
-			bg: "bg-amber-50 border-amber-100",
-		};
-	}
-	return {
-		icon: <Sparkles size={16} className="text-indigo-600" />,
-		bg: "bg-indigo-50 border-indigo-100",
-	};
+function iconFor(type = "") {
+	if (/support|ticket/.test(type)) return LifeBuoy;
+	if (type.includes("booking")) return CalendarCheck;
+	if (type.includes("review")) return Star;
+	return Bell;
 }
 
 export default function NotificationBell() {
@@ -97,11 +70,14 @@ export default function NotificationBell() {
 				setIsOpen(false);
 			}
 		};
+		const handleEscape = (e) => { if (e.key === "Escape") setIsOpen(false); };
 		document.addEventListener("mousedown", handleClickOutside);
+		document.addEventListener("keydown", handleEscape);
 
 		return () => {
 			window.removeEventListener("app:notification", handleRealtimeNotification);
 			document.removeEventListener("mousedown", handleClickOutside);
+			document.removeEventListener("keydown", handleEscape);
 		};
 	}, []);
 
@@ -110,12 +86,13 @@ export default function NotificationBell() {
 		if (!token) return;
 
 		try {
-			await fetch(`${API_URL}/api/notifications/read-all`, {
+			const res = await fetch(`${API_URL}/api/notifications/read-all`, {
 				method: "PATCH",
 				headers: {
 					Authorization: `Bearer ${token}`,
 				},
 			});
+			if (!res.ok) return;
 			setUnreadCount(0);
 			setNotifications((prev) =>
 				prev.map((n) => ({ ...n, is_read: true })),
@@ -168,133 +145,43 @@ export default function NotificationBell() {
 	};
 
 	return (
-		<div className="relative bricolage-grotesque" ref={dropdownRef}>
-			{/* Bell Trigger Button */}
-			<button
-				onClick={() => {
-					if (!isOpen) fetchNotifications();
-					setIsOpen(!isOpen);
-				}}
-				className={`relative flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 cursor-pointer ${
-					isOpen
-						? "bg-violet-100/80 text-violet-900 ring-2 ring-violet-500/20 shadow-sm"
-						: "bg-white/90 hover:bg-white text-slate-700 hover:text-slate-950 border border-slate-200/80 shadow-xs hover:shadow-md hover:scale-105 active:scale-95 ring-1 ring-black/5"
-				}`}
-				title="Notifications"
-				aria-label="Open notifications"
-			>
-				<Bell size={18} />
-				{unreadCount > 0 && (
-					<span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold text-[11px] rounded-full flex items-center justify-center shadow-md shadow-violet-500/30 ring-2 ring-white animate-fade-in">
-						{unreadCount > 9 ? "9+" : unreadCount}
-					</span>
-				)}
+		<div className="max-[359px]:hidden sm:relative" ref={dropdownRef}>
+			<button type="button" onClick={() => { if (!isOpen) fetchNotifications(); setIsOpen(!isOpen); }}
+				aria-label={unreadCount > 0 ? `Open notifications, ${unreadCount} new` : "Open notifications"} aria-expanded={isOpen}
+				className="relative flex h-11 w-11 items-center justify-center rounded-full puff text-ink">
+				<Bell size={19} aria-hidden="true" />
+				{unreadCount > 0 && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-genie px-1 text-xs font-bold text-white ring-2 ring-white">{unreadCount > 9 ? "9+" : unreadCount}</span>}
 			</button>
 
-			{/* Dropdown Modal Popover */}
+			{/* Phones: as wide as the bar. Larger screens: hangs off the bell. */}
 			{isOpen && (
-				<div className="absolute right-0 mt-3 w-[340px] sm:w-[400px] bg-white/98 backdrop-blur-2xl border border-slate-200/90 rounded-3xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15),0_0_1px_1px_rgba(0,0,0,0.06)] z-50 overflow-hidden text-slate-900 animate-fade-in">
-					{/* Header */}
-					<div className="p-4 sm:px-5 sm:py-4 border-b border-slate-100 bg-gradient-to-b from-slate-50/90 to-white/70 flex items-center justify-between">
-						<div className="flex items-center gap-2">
-							<h4 className="font-bold text-sm sm:text-base text-slate-900">
-								Notifications
-							</h4>
-							{unreadCount > 0 && (
-								<span className="px-2 py-0.5 text-xs font-bold bg-violet-100 text-violet-700 rounded-full">
-									{unreadCount} new
-								</span>
-							)}
-						</div>
-
-						{unreadCount > 0 && (
-							<button
-								onClick={handleMarkAllRead}
-								className="text-xs font-semibold text-violet-700 hover:text-violet-950 hover:bg-violet-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-							>
-								<CheckCheck size={14} />
-								<span>Mark all read</span>
-							</button>
-						)}
+				<div className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-[1.75rem] bg-white text-ink shadow-lift ring-1 ring-genie/15 sm:left-auto sm:right-0 sm:top-[calc(100%+1rem)] sm:w-96">
+					<div className="flex min-h-14 items-center justify-between gap-3 px-5">
+						<p className="font-display text-xl">Notifications</p>
+						{unreadCount > 0 && <button type="button" onClick={handleMarkAllRead} className="min-h-11 text-[15px] font-semibold text-genie hover:underline">Mark all read</button>}
 					</div>
-
-					{/* Notification List Feed */}
-					<div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100/80 custom-scrollbar-y">
-						{notifications.length === 0 ? (
-							<div className="py-12 px-6 text-center space-y-2.5">
-								<div className="w-12 h-12 rounded-2xl bg-violet-50 text-violet-600 border border-violet-100 flex items-center justify-center mx-auto shadow-xs">
-									<Bell size={22} className="text-violet-500" />
-								</div>
-								<p className="text-sm font-bold text-slate-800">
-									All caught up!
-								</p>
-								<p className="text-xs text-slate-500 max-w-[240px] mx-auto leading-relaxed">
-									No new alerts right now. We'll notify you whenever there is an update on your booking.
-								</p>
-							</div>
-						) : (
-							notifications.map((notif) => {
-								const badge = getNotificationBadge(notif.type);
+					{notifications.length === 0 ? (
+						<p className="px-5 pb-6 text-ink-2">Nothing yet. Booking updates and replies land here.</p>
+					) : (
+						<ul className="max-h-[min(24rem,60dvh)] overflow-y-auto px-2 pb-1">
+							{notifications.map((notif) => {
+								const Icon = iconFor(notif.type);
 								return (
-									<div
-										key={notif.id}
-										onClick={() => handleNotificationClick(notif)}
-										className={`p-4 flex gap-3.5 items-start transition-all cursor-pointer group ${
-											!notif.is_read
-												? "bg-violet-50/40 hover:bg-violet-50/80"
-												: "bg-transparent hover:bg-slate-50/90"
-										}`}
-									>
-										{/* Icon Badge */}
-										<div
-											className={`p-2.5 rounded-2xl border shrink-0 mt-0.5 shadow-xs transition-transform group-hover:scale-105 ${badge.bg}`}
-										>
-											{badge.icon}
-										</div>
-
-										{/* Content */}
-										<div className="flex-1 min-w-0">
-											<div className="flex items-center justify-between gap-2 mb-1">
-												<p
-													className={`text-sm leading-snug truncate ${
-														!notif.is_read
-															? "font-bold text-slate-900"
-															: "font-semibold text-slate-700"
-													}`}
-												>
-													{notif.title}
-												</p>
-												<span className="text-[11px] font-medium text-slate-400 shrink-0">
-													{timeAgo(notif.created_at)}
-												</span>
-											</div>
-
-											<p className="text-xs text-slate-600 line-clamp-2 leading-relaxed font-normal">
-												{notif.message}
-											</p>
-										</div>
-
-										{/* Unread Accent Indicator */}
-										{!notif.is_read && (
-											<div className="w-2 h-2 rounded-full bg-violet-600 mt-2 shrink-0 ring-2 ring-violet-200" />
-										)}
-									</div>
+									<li key={notif.id}>
+										<button type="button" onClick={() => handleNotificationClick(notif)} className="flex w-full items-start gap-3 rounded-2xl p-3 text-left hover:bg-genie-tint">
+											<span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${notif.is_read ? "bg-mist text-ink-2" : "bg-genie-tint text-genie"}`}><Icon size={18} aria-hidden="true" /></span>
+											<span className="min-w-0 flex-1">
+												<span className={`block text-[15px] text-ink ${notif.is_read ? "font-medium" : "font-bold"}`}>{noticeText(notif).title}</span>
+												<span className="mt-0.5 line-clamp-2 block text-sm text-ink-2">{noticeText(notif).message}</span>
+											</span>
+											<span className="mt-0.5 shrink-0 text-xs text-ink-2">{timeAgo(notif.created_at)}</span>
+										</button>
+									</li>
 								);
-							})
-						)}
-					</div>
-
-					{/* Footer */}
-					<div className="p-3 border-t border-slate-100 bg-slate-50/60 text-center">
-						<Link
-							to="/notifications"
-							onClick={() => setIsOpen(false)}
-							className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-700 hover:text-violet-950 transition-colors py-1 px-3 rounded-lg hover:bg-violet-50"
-						>
-							<span>View all notifications</span>
-							<ChevronRight size={13} />
-						</Link>
-					</div>
+							})}
+						</ul>
+					)}
+					<Link to="/notifications" onClick={() => setIsOpen(false)} className="flex min-h-12 items-center justify-center border-t border-line text-[15px] font-semibold text-genie hover:bg-genie-tint">See all</Link>
 				</div>
 			)}
 		</div>

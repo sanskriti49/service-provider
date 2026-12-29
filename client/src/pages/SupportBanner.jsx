@@ -34,7 +34,7 @@ const HANDY = {
 };
 
 const focusRing =
-	"focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300";
+	"focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie";
 
 const SupportBanner = ({ userRole, onOpenTicket }) => {
 	const [copied, setCopied] = useState(false);
@@ -59,12 +59,12 @@ const SupportBanner = ({ userRole, onOpenTicket }) => {
 	return (
 		<section
 			aria-labelledby="support-heading"
-			className="bricolage-grotesque bg-slate-900 text-white rounded-3xl overflow-hidden shadow-xl shadow-slate-900/10 grid lg:grid-cols-[1.35fr_1fr]"
+			className="bricolage-grotesque bg-sheet text-ink rounded-2xl overflow-hidden border border-line grid lg:grid-cols-[1.35fr_1fr]"
 		>
 			{/* Left: message, topics, actions */}
 			<div className="p-8 md:p-12">
 				<div className="mb-6 flex items-center justify-between gap-4">
-					<p className="flex items-center gap-2.5 text-sm font-medium text-slate-300">
+					<p className="flex items-center gap-2.5 text-sm font-medium text-ink-2">
 						Ticket support
 					</p>
 					<ServiceIllustration scene="support" className="w-28 sm:w-36 h-auto shrink-0" />
@@ -72,18 +72,18 @@ const SupportBanner = ({ userRole, onOpenTicket }) => {
 
 				<h3
 					id="support-heading"
-					className="font-mackinac text-3xl sm:text-4xl font-bold tracking-tight leading-tight mb-4"
+					className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight mb-4"
 				>
 					Didn't find your answer?
 					<br className="hidden sm:block" /> Talk to a person.
 				</h3>
 
-				<p className="bricolage-grotesque text-slate-300 text-base sm:text-lg leading-relaxed max-w-md mb-8">
+				<p className="bricolage-grotesque text-ink-2 text-base sm:text-lg leading-relaxed max-w-md mb-8">
 					Send us the details in a ticket and check the ticket for replies.
 				</p>
 
 				<div className="mb-8">
-					<p className="text-sm font-semibold text-slate-200 mb-3">
+					<p className="text-sm font-semibold text-ink mb-3">
 						Start a ticket about
 					</p>
 					<div className="flex flex-wrap gap-2">
@@ -92,7 +92,7 @@ const SupportBanner = ({ userRole, onOpenTicket }) => {
 								key={t.label}
 								type="button"
 								onClick={() => onOpenTicket(t.category)}
-								className={`bricolage-grotesque cursor-pointer px-4 py-2 rounded-full border border-white/20 text-sm text-slate-100 hover:bg-white/10 hover:border-white/40 transition-colors ${focusRing}`}
+								className={`bricolage-grotesque cursor-pointer px-4 py-2 rounded-full border border-line-2 text-sm text-ink-2 hover:border-genie hover:text-genie-deep transition-colors ${focusRing}`}
 							>
 								{t.label}
 							</button>
@@ -105,72 +105,69 @@ const SupportBanner = ({ userRole, onOpenTicket }) => {
 						href={`https://wa.me/${WHATSAPP_DIGITS}`}
 						target="_blank"
 						rel="noreferrer"
-						className={`flex items-center gap-2 bg-white text-slate-900 px-5 py-3 rounded-xl font-bold hover:bg-slate-100 transition-colors active:scale-[0.98] ${focusRing}`}
+						className={`flex items-center gap-2 border border-line-2 bg-sheet text-ink px-5 py-3 rounded-xl font-bold hover:border-genie transition-colors active:scale-[0.98] ${focusRing}`}
 					>
-						<MessageCircle className="w-5 h-5 text-emerald-600" />
+						<MessageCircle className="w-5 h-5 text-leaf" />
 						Chat on WhatsApp
 					</a>
 
 					<button
 						type="button"
 						onClick={() => onOpenTicket(defaultCategory)}
-						className={`flex items-center gap-2 bg-violet-600 text-white px-5 py-3 rounded-xl font-bold hover:bg-violet-500 transition-colors active:scale-[0.98] cursor-pointer ${focusRing}`}
+						className={`flex items-center gap-2 bg-genie text-white px-5 py-3 rounded-xl font-bold hover:bg-genie-deep transition-colors active:scale-[0.98] cursor-pointer ${focusRing}`}
 					>
 						<Mail className="w-5 h-5" />
 						Open a ticket
-						<kbd className="hidden sm:inline ml-1 text-[11px] font-mono text-violet-100 bg-violet-700/70 border border-violet-400/40 px-1.5 rounded">
-							T
-						</kbd>
 					</button>
 				</div>
 			</div>
 
 			{/* Right: what to expect, what to have ready */}
-			<div className="bg-white/[0.04] border-t lg:border-t-0 lg:border-l border-white/10 p-8 md:p-10 flex flex-col gap-8">
+			<div className="bg-mist border-t lg:border-t-0 lg:border-l border-line-2 p-8 md:p-10 flex flex-col gap-8">
 				<div>
-					<h4 className="text-sm font-semibold text-slate-200 mb-3">
+					<h4 className="text-sm font-semibold text-ink mb-3">
 						What to expect
 					</h4>
-					<dl className="divide-y divide-white/10 border-y border-white/10 text-sm">
+					<dl className="divide-y divide-line-2 border-y border-line-2 text-sm">
 						<div className="flex items-baseline justify-between gap-4 py-3">
-							<dt className="text-slate-300">WhatsApp</dt>
-							<dd className="font-semibold text-white">
+							<dt className="text-ink-2">WhatsApp</dt>
+							<dd className="font-semibold text-ink">
 								Availability varies
 							</dd>
 						</div>
 						<div className="flex items-baseline justify-between gap-4 py-3">
-							<dt className="text-slate-300">Support ticket</dt>
-							<dd className="font-semibold text-white text-right">
+							<dt className="text-ink-2">Support ticket</dt>
+							<dd className="font-semibold text-ink text-right">
 								Check for replies
 							</dd>
 						</div>
 					</dl>
-					<p className="bricolage-grotesque text-xs text-slate-400 leading-relaxed mt-3">
+					<p className="bricolage-grotesque text-xs text-ink-2 leading-relaxed mt-3">
 						Every ticket gets a tracking number. Open it to check its status and replies.
 					</p>
 				</div>
 
 				<div>
-					<h4 className="text-sm font-semibold text-slate-200 mb-3">
+					<h4 className="text-sm font-semibold text-ink mb-3">
 						Have these ready to get a faster answer
 					</h4>
 					<ul className="space-y-2.5">
 						{HANDY[roleKey].map((item) => (
 							<li
 								key={item}
-								className="bricolage-grotesque flex items-start gap-2.5 text-sm text-slate-300"
+								className="bricolage-grotesque flex items-start gap-2.5 text-sm text-ink-2"
 							>
-								<CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-400" />
+								<CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-leaf" />
 								{item}
 							</li>
 						))}
 					</ul>
 				</div>
 
-				<div className="mt-auto flex items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3">
+				<div className="mt-auto flex items-center justify-between gap-3 rounded-xl border border-line-2 px-4 py-3">
 					<div className="min-w-0">
-						<p className="text-xs text-slate-400">WhatsApp number</p>
-						<p className="text-sm font-semibold text-white tabular-nums">
+						<p className="text-xs text-ink-2">WhatsApp number</p>
+						<p className="text-sm font-semibold text-ink tabular-nums">
 							{WHATSAPP_DISPLAY}
 						</p>
 					</div>
@@ -178,10 +175,10 @@ const SupportBanner = ({ userRole, onOpenTicket }) => {
 						type="button"
 						onClick={copyNumber}
 						aria-label="Copy WhatsApp number"
-						className={`flex items-center gap-1.5 text-xs font-semibold text-slate-200 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer ${focusRing}`}
+						className={`flex items-center gap-1.5 text-xs font-semibold text-genie hover:text-genie-deep px-2.5 py-1.5 rounded-lg hover:bg-sheet transition-colors cursor-pointer ${focusRing}`}
 					>
 						{copied ? (
-							<Check className="w-4 h-4 text-emerald-400" />
+							<Check className="w-4 h-4 text-leaf" />
 						) : (
 							<Copy className="w-4 h-4" />
 						)}
@@ -195,16 +192,3 @@ const SupportBanner = ({ userRole, onOpenTicket }) => {
 
 export default SupportBanner;
 
-/*
-  USAGE in HelpCenter.jsx
-
-  1. Add to the lucide-react import: Copy, Check   (Sparkles is no longer needed here)
-  2. Import:  import SupportBanner from "./SupportBanner";   // or paste the component into the same file
-  3. Replace the whole <div className="mackinac bg-slate-900 ..."> block with:
-
-     <SupportBanner
-       isSupportOnline={isSupportOnline}
-       userRole={userRole}
-       onOpenTicket={handleOpenTicket}
-     />
-*/

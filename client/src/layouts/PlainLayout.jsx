@@ -10,8 +10,7 @@ export default function PlainLayout() {
 
 	return (
 		<div
-			className="min-h-screen w-full bg-cover bg-center bg-no-repeat overflow-x-hidden"
-			style={{ backgroundImage: "url('/images/background.webp')" }}
+			className="min-h-screen w-full overflow-x-clip"
 		>
 			<ScrollToTop />
 			<AnimatePresence mode="wait">

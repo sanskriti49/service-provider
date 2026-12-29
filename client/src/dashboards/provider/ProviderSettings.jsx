@@ -24,6 +24,7 @@ import {
 import { FadeLoader } from "react-spinners";
 import api from "../../api/axiosInstance";
 import { useAuth } from "../../contexts/AuthContext";
+import { Avatar } from "../../ui/kit";
 import ServiceBaseLocation from "../../ui/ServiceBaseLocation";
 import { validCoordinates } from "../../utils/serviceLocation";
 
@@ -33,12 +34,6 @@ function normalizePhone(raw = "") {
 	return `+91${t.replace(/\s+/g, "")}`;
 }
 const PHONE_RE = /^\+91 ?[6-9]\d{9}$/;
-
-const ACCENT = {
-	violet: { wrap: "bg-violet-500/10 border-violet-500/20 text-violet-400" },
-	emerald: { wrap: "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" },
-	red: { wrap: "bg-red-500/10 border-red-500/20 text-red-400" },
-};
 
 const LOCATION_DATA = {
 	Maharashtra: [
@@ -88,32 +83,27 @@ const LOCATION_DATA = {
 	Himachal_Pradesh: ["Shimla"],
 };
 
+// Keeps a saved place selectable even when it is not on the short list.
+const withCurrent = (options, current) => (current && !options.includes(current) ? [current, ...options] : options);
+
 function Card({
 	id,
-	icon: Icon,
 	title,
 	subtitle,
-	accent = "violet",
 	children,
 }) {
-	const a = ACCENT[accent];
 	return (
 		<motion.section
 			id={id}
 			initial={{ opacity: 0, y: 8 }}
 			animate={{ opacity: 1, y: 0 }}
-			className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6 md:p-7"
+			className="glass  rounded-3xl p-5 md:p-7"
 		>
-			<div className="flex items-center gap-3 pb-5 mb-5 border-b border-slate-800">
-				<div
-					className={`w-9 h-9 rounded-xl flex items-center justify-center border flex-shrink-0 ${a.wrap}`}
-				>
-					<Icon size={16} />
-				</div>
+			<div className="flex items-center gap-3 pb-5 mb-5 border-b border-line">
 				<div>
-					<h2 className="text-sm font-bold text-white">{title}</h2>
+					<h2 className="font-display text-2xl text-ink">{title}</h2>
 					{subtitle && (
-						<p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+						<p className="text-[15px] text-ink-2 mt-0.5">{subtitle}</p>
 					)}
 				</div>
 			</div>
@@ -122,29 +112,21 @@ function Card({
 	);
 }
 
-function Label({ children }) {
-	return (
-		<div className="flex items-center gap-2 mb-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-			{children}
-		</div>
-	);
+const selectCls = "min-h-12 w-full rounded-xl border border-line-2 bg-sheet px-3.5 text-ink disabled:opacity-50";
+
+function Label({ children, ...props }) {
+	return <label className="mb-1.5 block font-semibold text-ink" {...props}>{children}</label>;
 }
 
-function TextInput({ icon: Icon, rightSlot, className = "", ...props }) {
+function TextInput({ rightSlot, className = "", ...props }) {
 	return (
 		<div className="relative">
-			{Icon && (
-				<Icon
-					size={13}
-					className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-				/>
-			)}
 			<input
-				className={`w-full bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-600 transition-all focus:outline-none focus:border-violet-500/60 focus:ring-1 focus:ring-violet-500/20 ${Icon ? "pl-9" : "pl-4"} ${rightSlot ? "pr-10" : "pr-4"} py-2.5 ${className}`}
+				className={`min-h-12 w-full rounded-xl border border-line-2 bg-sheet pl-3.5 text-ink placeholder:text-ink-3 ${rightSlot ? "pr-12" : "pr-3.5"} ${className}`}
 				{...props}
 			/>
 			{rightSlot && (
-				<div className="absolute right-3 top-1/2 -translate-y-1/2">
+				<div className="absolute right-1 top-1/2 -translate-y-1/2">
 					{rightSlot}
 				</div>
 			)}
@@ -154,35 +136,33 @@ function TextInput({ icon: Icon, rightSlot, className = "", ...props }) {
 
 function Hint({ children }) {
 	return (
-		<p className="mt-1.5 text-[11px] text-slate-600 leading-relaxed">
+		<p className="mt-1.5 text-[15px] text-ink-2">
 			{children}
 		</p>
 	);
 }
 
-function SubmitBtn({ loading, saved, children }) {
+function SubmitBtn({ loading, saved, disabled, children }) {
 	return (
 		<button
 			type="submit"
-			disabled={loading}
-			className="cursor-pointer flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-violet-600 hover:bg-violet-500 disabled:bg-violet-900 disabled:text-violet-700 transition-all shadow-lg shadow-violet-900/20 disabled:cursor-not-allowed"
+			disabled={loading || disabled}
+			className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full jelly bg-genie px-6 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
 		>
 			{loading ? (
 				<span className="inline-flex items-center justify-center w-4 h-4 scale-[0.35] origin-center -mx-1">
 					<FadeLoader color="#ffffff" />
 				</span>
 			) : saved ? (
-				<CheckCircle2 size={13} className="text-emerald-300" />
-			) : (
-				<Save size={13} />
-			)}
-			{saved ? "Saved!" : children}
+				<CheckCircle2 size={17} />
+			) : null}
+			{saved ? "Saved" : children}
 		</button>
 	);
 }
 
 export default function ProviderSettings() {
-	const { user: authUser, syncUser } = useAuth();
+	const { user: authUser, syncUser, logout } = useAuth();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const phoneBoxRef = useRef(null);
@@ -234,6 +214,9 @@ export default function ProviderSettings() {
 		{ day: 0, start: "10:00", end: "19:00", active: false },
 	]);
 	const [scheduleLoading, setScheduleLoading] = useState(false);
+	// Saving is blocked until the stored hours are on screen, so defaults never replace them.
+	const [scheduleState, setScheduleState] = useState("loading");
+	const [scheduleRetry, setScheduleRetry] = useState(0);
 
 	const handleScheduleToggle = (dayIndex) => {
 		setSchedule((prev) =>
@@ -281,13 +264,18 @@ export default function ProviderSettings() {
 		const formattedState = rawState.trim().replace(/\s+/g, "_");
 		setState(formattedState);
 		setCity(rawCity.trim());
-		setBaseLocation({lat:authUser.lat??null,lng:authUser.lng??null,confirmed:false});
-
-		console.log(authUser.location);
+		// A base the provider already saved stays confirmed until they move it.
+		setBaseLocation({lat:authUser.lat??null,lng:authUser.lng??null,confirmed:validCoordinates(authUser.lat,authUser.lng)});
 	}, [authUser]);
 
 	const saveSchedule = async (e) => {
 		e.preventDefault();
+		if (scheduleState === "loading" || scheduleState === "error") return;
+		const backwards = schedule.find((s) => s.active && !(s.start && s.end && s.start < s.end));
+		if (backwards) {
+			toast.error(`${DAYS_OF_WEEK[backwards.day]} needs an end time after its start time`);
+			return;
+		}
 		setScheduleLoading(true);
 		try {
 			const activeAvailability = schedule
@@ -298,9 +286,10 @@ export default function ProviderSettings() {
 			await api.put(`/api/providers/v1/${providerId}`, {
 				availability: activeAvailability,
 			});
-			toast.success("Working schedule updated!");
+			setScheduleState("saved");
+			toast.success("Hours saved");
 		} catch (err) {
-			toast.error("Failed to update schedule");
+			toast.error(err.response?.data?.error || err.response?.data?.message || "Your hours didn't save. Please try again.");
 		} finally {
 			setScheduleLoading(false);
 		}
@@ -310,6 +299,7 @@ export default function ProviderSettings() {
 		const fetchExistingSchedule = async () => {
 			const providerId = authUser?.custom_id || authUser?.id;
 			if (!providerId) return;
+			setScheduleState("loading");
 			try {
 				const res = await api.get(`/api/providers/v1/${providerId}`);
 				const providerData = res.data?.provider || res.data;
@@ -339,7 +329,7 @@ export default function ProviderSettings() {
 					});
 
 					setSchedule(
-						[0, 1, 2, 3, 4, 5, 6].map((day) => {
+						[1, 2, 3, 4, 5, 6, 0].map((day) => {
 							const rule = activeDaysMap.get(day);
 							return {
 								day,
@@ -349,8 +339,10 @@ export default function ProviderSettings() {
 							};
 						}),
 					);
-				}
+					setScheduleState("saved");
+				} else setScheduleState("none");
 			} catch (err) {
+				setScheduleState("error");
 				console.warn(
 					"Failed to load existing provider availability:",
 					err.message,
@@ -358,7 +350,7 @@ export default function ProviderSettings() {
 			}
 		};
 		fetchExistingSchedule();
-	}, [authUser?.id, authUser?.custom_id]);
+	}, [authUser?.id, authUser?.custom_id, scheduleRetry]);
 
 	useEffect(() => {
 		if (location.hash === "#phone" && phoneBoxRef.current) {
@@ -393,7 +385,7 @@ export default function ProviderSettings() {
 			return;
 		}
 
-		if(!baseLocation.confirmed || !validCoordinates(baseLocation.lat,baseLocation.lng)){toast.error("Confirm your service base before saving");return;}
+		if(!baseLocation.confirmed || !validCoordinates(baseLocation.lat,baseLocation.lng)){toast.error("Set where you travel from before saving");return;}
 		setProfileLoading(true);
 		try {
 			const formData = new FormData();
@@ -417,7 +409,7 @@ export default function ProviderSettings() {
 
 			setSelectedFile(null);
 			setProfileSaved(true);
-			toast.success("Profile saved!");
+			toast.success("Profile saved");
 			setTimeout(() => setProfileSaved(false), 3000);
 		} catch (err) {
 			toast.error(err.response?.data?.error || "Failed to save profile");
@@ -432,36 +424,19 @@ export default function ProviderSettings() {
 			toast.error("Passwords don't match");
 			return;
 		}
-		if (pwd.next.length < 6) {
-			toast.error("Password must be at least 6 characters");
-			return;
-		}
-		if (!phoneOk) {
-			toast.error(
-				<span>
-					Phone required to change password.{" "}
-					<button
-						className="underline font-bold"
-						onClick={() =>
-							phoneBoxRef.current?.scrollIntoView({ behavior: "smooth" })
-						}
-					>
-						Add it →
-					</button>
-				</span>,
-				{ duration: 6000 },
-			);
+		if (pwd.next.length < 8) {
+			toast.error("Use at least 8 characters");
 			return;
 		}
 		setPwdLoading(true);
 		try {
-			await api.put("/api/auth/update-password", {
+			await api.post("/api/auth/update-password", {
 				currentPassword: pwd.current,
 				newPassword: pwd.next,
 			});
 			setPwd({ current: "", next: "", confirm: "" });
 			setPwdSaved(true);
-			toast.success("Password updated!");
+			toast.success("Password updated");
 			setTimeout(() => setPwdSaved(false), 3000);
 		} catch (err) {
 			toast.error(err.response?.data?.error || "Failed to update password");
@@ -475,7 +450,7 @@ export default function ProviderSettings() {
 		setDeleteLoading(true);
 		try {
 			await api.delete(`/api/users/${authUser.id}`);
-			localStorage.clear();
+			logout();
 			navigate("/");
 		} catch (err) {
 			toast.error(err.response?.data?.error || "Failed to delete account");
@@ -486,26 +461,26 @@ export default function ProviderSettings() {
 	const pwdStrength = (() => {
 		const v = pwd.next;
 		return (
-			(v.length >= 6 ? 1 : 0) +
+			(v.length >= 8 ? 1 : 0) +
 			(/[A-Z]/.test(v) ? 1 : 0) +
 			(/\d/.test(v) ? 1 : 0) +
 			(/[^a-zA-Z0-9]/.test(v) ? 1 : 0)
 		);
 	})();
 	const strengthColor =
-		["bg-red-500", "bg-amber-500", "bg-blue-500", "bg-emerald-500"][
+		["bg-rust", "bg-lamp", "bg-sea", "bg-leaf"][
 			pwdStrength - 1
-		] || "bg-slate-700";
+		] || "bg-mist";
 
 	return (
 		<div className="bricolage-grotesque space-y-5 max-w-[640px]">
-			<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-800">
+			<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-line">
 				<div>
-					<h1 className="text-2xl font-bold text-white tracking-tight">
+					<h1 className="text-3xl text-ink sm:text-4xl">
 						Settings
 					</h1>
-					<p className="text-slate-500 text-sm mt-0.5">
-						Profile, credentials, and account management.
+					<p className="mt-1.5 text-ink-2">
+						Your public profile, working hours and password.
 					</p>
 				</div>
 				{showPhoneWarning() && (
@@ -519,10 +494,10 @@ export default function ProviderSettings() {
 							});
 							phoneBoxRef.current?.querySelector("input")?.focus();
 						}}
-						className="flex items-center gap-2 px-3 py-2 bg-amber-500/10 border border-amber-500/25 rounded-xl text-amber-400 text-xs font-bold cursor-pointer hover:bg-amber-500/15 transition-colors shrink-0"
+						className="flex items-center gap-2 px-3 py-2 bg-lamp-tint border border-lamp/60 rounded-xl text-lamp-ink text-xs font-bold cursor-pointer hover:bg-lamp-tint transition-colors shrink-0"
 					>
 						<AlertTriangle size={12} />
-						Phone missing — tap to fix
+						Add your phone number
 						<ChevronRight size={12} />
 					</motion.button>
 				)}
@@ -530,127 +505,50 @@ export default function ProviderSettings() {
 
 			<Card
 				id="profile"
-				icon={User}
 				title="Public profile"
 				subtitle="Shown to customers who find you."
-				accent="violet"
 			>
 				<form onSubmit={saveProfile} className="space-y-6">
-					<div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 p-5 rounded-2xl border border-slate-800 bg-slate-950/40 relative overflow-hidden">
-						<div className="group relative w-20 h-20 rounded-2xl bg-slate-900 border-2 border-dashed border-slate-700 hover:border-violet-500/50 flex-shrink-0 flex items-center justify-center transition-all duration-300 shadow-xl overflow-hidden">
-							<input
-								type="file"
-								id="avatar-picker"
-								accept="image/*"
-								className="hidden"
-								onChange={(e) => {
-									const file = e.target.files[0];
-									if (!file) return;
-									if (file.size > 2 * 1024 * 1024) {
-										toast.error("Image must be smaller than 2MB");
-										return;
-									}
-									setSelectedFile(file);
-									setPhoto(URL.createObjectURL(file));
-								}}
-							/>
-
-							{photo ? (
-								<>
-									<img
-										src={photo}
-										alt="Profile"
-										className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-									/>
-									<label
-										htmlFor="avatar-picker"
-										className="absolute inset-0 bg-slate-950/70 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all duration-200 text-violet-400 backdrop-blur-[2px]"
-									>
-										<ImageIcon size={16} />
-										<span className="text-[10px] font-bold uppercase tracking-wider text-white">
-											Change
-										</span>
-									</label>
-								</>
-							) : (
-								<label
-									htmlFor="avatar-picker"
-									className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-slate-500 hover:text-violet-400 transition-colors bg-slate-950/10"
-								>
-									<User
-										size={24}
-										className="text-slate-600 group-hover:text-violet-400/70 transition-colors"
-									/>
-									<span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
-										Upload
-									</span>
+					<div className="flex items-center gap-4 sm:gap-5">
+						<Avatar name={name || authUser?.name || ""} photo={photo} size="h-20 w-20" className="shrink-0 text-2xl" />
+						<div className="min-w-0">
+							<p className="font-semibold text-ink">Profile photo</p>
+							<p className="text-[15px] text-ink-2">A clear photo of your face. JPG, PNG or WEBP, up to 2 MB.</p>
+							<div className="mt-2 flex flex-wrap items-center gap-2">
+								<label className="inline-flex min-h-11 cursor-pointer items-center rounded-full puff px-4 text-[15px] font-semibold text-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-genie">
+									{photo ? "Change photo" : "Add a photo"}
+									<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
+										onChange={(e) => {
+											const file = e.target.files[0];
+											e.target.value = "";
+											if (!file) return;
+											if (file.size > 2 * 1024 * 1024) { toast.error("That photo is over 2 MB. Pick a smaller one."); return; }
+											setSelectedFile(file);
+											setPhoto(URL.createObjectURL(file));
+										}} />
 								</label>
-							)}
-						</div>
-
-						<div className="flex-1 space-y-2 min-w-0">
-							<div>
-								<Label>
-									<ImageIcon size={11} /> Profile Display
-								</Label>
-								<h3 className="text-white text-sm font-semibold tracking-tight mt-1">
-									{photo ? "Custom Avatar Active" : "No photo uploaded yet"}
-								</h3>
-								<Hint>
-									Drag & drop or tap the square to pick an image. Supports JPG,
-									PNG or WEBP up to 2MB.
-								</Hint>
+								{selectedFile && <button type="button" onClick={() => { setPhoto(authUser?.photo || ""); setSelectedFile(null); }} className="min-h-11 px-2 text-[15px] font-semibold text-rust">Undo</button>}
 							</div>
-
-							{photo && (
-								<motion.div
-									initial={{ opacity: 0, x: -4 }}
-									animate={{ opacity: 1, x: 0 }}
-									className="flex items-center gap-3 pt-1"
-								>
-									<label
-										htmlFor="avatar-picker"
-										className="text-xs font-bold text-violet-400 hover:text-violet-300 cursor-pointer transition-colors flex items-center gap-1"
-									>
-										Upload new
-									</label>
-									<span className="text-slate-800 text-xs">•</span>
-									<button
-										type="button"
-										onClick={() => {
-											setPhoto("");
-											setSelectedFile(null);
-										}}
-										className="cursor-pointer text-xs font-bold text-red-400 hover:text-red-300 transition-colors"
-									>
-										Remove picture
-									</button>
-								</motion.div>
-							)}
 						</div>
 					</div>
 
 					<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 						<div>
-							<Label>
-								<User size={11} /> Full name
-							</Label>
+							<Label htmlFor="ps-name">Full name</Label>
 							<TextInput
-								icon={User}
+								id="ps-name"
 								type="text"
 								required
 								minLength={3}
-								placeholder="Your name..."
+								placeholder="Name customers will see"
 								value={name}
 								onChange={(e) => setName(e.target.value)}
 							/>
 						</div>
 						<div>
-							<Label>
-								<Mail size={11} /> Email address
-							</Label>
+							<Label htmlFor="ps-email">Email address</Label>
 							<TextInput
-								icon={Mail}
+								id="ps-email"
 								type="email"
 								placeholder="you@example.com"
 								value={email}
@@ -661,54 +559,38 @@ export default function ProviderSettings() {
 
 					<div
 						ref={phoneBoxRef}
-						className={`rounded-xl p-4 border transition-all duration-300 ${phoneOk ? "border-slate-700 bg-transparent" : "border-amber-500/30 bg-amber-500/[0.04]"}`}
+						className={`rounded-xl p-4 border transition-all duration-300 ${phoneOk ? "border-line bg-transparent" : "border-lamp/60 bg-lamp-tint"}`}
 					>
-						<Label>
-							<Phone size={11} /> Phone number
-							{phoneOk ? (
-								<span className="normal-case font-semibold text-emerald-400 tracking-normal flex items-center gap-1">
-									<CheckCircle2 size={10} /> verified
-								</span>
-							) : (
-								<span className="normal-case font-semibold text-amber-400 tracking-normal flex items-center gap-1">
-									<AlertTriangle size={10} /> required for updates
-								</span>
-							)}
-						</Label>
+						<Label htmlFor="ps-phone">Phone number</Label>
 						<TextInput
-							icon={Phone}
+							id="ps-phone"
 							type="tel"
 							placeholder="+91 98765 43210"
 							value={phone}
 							onChange={(e) => setPhone(e.target.value)}
 							className={
-								!phoneOk ? "border-amber-500/40 focus:border-amber-500/60" : ""
+								!phoneOk ? "border-lamp/60 focus:border-lamp/60" : ""
 							}
 						/>
-						<Hint>Indian mobile number: +91 followed by 10 digits.</Hint>
+						<Hint>{phoneOk ? "Used to contact you about your bookings." : "Enter a 10-digit Indian mobile number starting with +91."}</Hint>
 					</div>
 
 					<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 						<div>
-							<Label>
-								<MapPin size={11} /> State
-							</Label>
+							<Label htmlFor="ps-state">State</Label>
 							<div className="relative">
-								<MapPin
-									size={13}
-									className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none z-10"
-								/>
 								<select
+									id="ps-state"
 									value={state}
 									onChange={(e) => {
 										setState(e.target.value);
 										setCity("");
 										setBaseLocation({lat:null,lng:null,confirmed:false});
 									}}
-									className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500/60 focus:ring-1 focus:ring-violet-500/20 appearance-none"
+									className={selectCls}
 								>
 									<option value="">Select state</option>
-									{Object.keys(LOCATION_DATA).map((st) => (
+									{withCurrent(Object.keys(LOCATION_DATA), state).map((st) => (
 										<option key={st} value={st}>
 											{st.replaceAll("_", " ")}
 										</option>
@@ -717,23 +599,18 @@ export default function ProviderSettings() {
 							</div>
 						</div>
 						<div>
-							<Label>
-								<MapPin size={11} /> City
-							</Label>
+							<Label htmlFor="ps-city">City</Label>
 							<div className="relative">
-								<MapPin
-									size={13}
-									className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none z-10"
-								/>
 								<select
+									id="ps-city"
 									value={city}
 									disabled={!state}
 									onChange={(e) => {setCity(e.target.value);setBaseLocation({lat:null,lng:null,confirmed:false});}}
-									className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500/60 focus:ring-1 focus:ring-violet-500/20 appearance-none disabled:opacity-50"
+									className={selectCls}
 								>
 									<option value="">Select city</option>
 									{state &&
-										LOCATION_DATA[state]?.map((ct) => (
+										withCurrent(LOCATION_DATA[state] || [], city).map((ct) => (
 											<option key={ct} value={ct}>
 												{ct}
 											</option>
@@ -745,25 +622,20 @@ export default function ProviderSettings() {
 
 					<ServiceBaseLocation key={`${city},${state}`} value={baseLocation} onChange={setBaseLocation} />
 					<div>
-						<Label>
-							<FileText size={11} /> Bio
-						</Label>
+						<Label htmlFor="ps-bio">Bio</Label>
 						<div className="relative">
-							<FileText
-								size={13}
-								className="absolute left-3 top-3 text-slate-600 pointer-events-none"
-							/>
 							<textarea
+								id="ps-bio"
 								maxLength={500}
-								rows={3}
-								placeholder="Experienced electrician with 8+ years..."
+								rows={4}
+								placeholder="What you do, how long you've done it, and what customers can expect"
 								value={bio}
 								onChange={(e) => setBio(e.target.value)}
-								className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-600 resize-none focus:outline-none focus:border-violet-500/60 focus:ring-1 focus:ring-violet-500/20 transition-all"
+								className="w-full resize-none rounded-xl border border-line-2 bg-sheet p-3.5 text-ink placeholder:text-ink-3"
 							/>
 						</div>
 						<div className="flex justify-end mt-1">
-							<span className="text-[10px] text-slate-600">
+							<span className="text-sm text-ink-2">
 								{bio.length} / 500
 							</span>
 						</div>
@@ -778,34 +650,41 @@ export default function ProviderSettings() {
 			</Card>
 			<Card
 				id="availability"
-				icon={Clock}
-				title="Working hours & availability"
-				subtitle="Configure the days and times you are available for customer bookings."
-				accent="violet"
+				title="Working hours"
+				subtitle="Customers can only book inside these times."
 			>
 				<form onSubmit={saveSchedule} className="space-y-4">
-					<div className="space-y-3">
+					{scheduleState === "error" && (
+						<div role="alert" className="rounded-2xl bg-rust-tint p-4 text-ink">
+							<p className="font-semibold">Your saved hours didn't load</p>
+							<p className="mt-0.5 text-[15px]">Editing is off so nothing gets overwritten.</p>
+							<button type="button" onClick={() => setScheduleRetry((n) => n + 1)} className="mt-2 min-h-10 font-semibold text-genie underline underline-offset-4">Try again</button>
+						</div>
+					)}
+					{scheduleState === "none" && <p className="rounded-2xl bg-lamp-tint p-4 text-[15px] font-medium text-ink">You haven't saved any hours yet. Adjust these and save so customers can book you.</p>}
+					<fieldset disabled={scheduleState === "loading" || scheduleState === "error"} className="space-y-2.5 disabled:opacity-50">
 						{schedule.map((rule) => (
 							<div
 								key={rule.day}
-								className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-slate-800/50 border border-slate-800 rounded-xl"
+								className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-line bg-white/70 p-3 sm:px-4"
 							>
-								<div className="flex items-center gap-3">
+								<label className="flex min-h-11 cursor-pointer items-center gap-3">
 									<input
 										type="checkbox"
 										checked={rule.active}
 										onChange={() => handleScheduleToggle(rule.day)}
-										className="w-4 h-4 accent-violet-600 rounded cursor-pointer"
+										className="h-5 w-5 cursor-pointer accent-genie"
 									/>
-									<span className="text-sm font-semibold text-white w-24">
+									<span className="w-28 font-semibold text-ink">
 										{DAYS_OF_WEEK[rule.day]}
 									</span>
-								</div>
+								</label>
 
 								{rule.active ? (
 									<div className="flex items-center gap-2">
 										<input
 											type="time"
+											aria-label={`${DAYS_OF_WEEK[rule.day]} start time`}
 											value={rule.start}
 											onChange={(e) =>
 												handleScheduleTimeChange(
@@ -814,11 +693,12 @@ export default function ProviderSettings() {
 													e.target.value,
 												)
 											}
-											className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-violet-500"
+											className="min-h-11 min-w-0 flex-1 rounded-xl border border-line-2 bg-sheet px-2.5 text-ink sm:w-32 sm:flex-none"
 										/>
-										<span className="text-slate-500 text-xs">to</span>
+										<span className="text-ink-2">to</span>
 										<input
 											type="time"
+											aria-label={`${DAYS_OF_WEEK[rule.day]} end time`}
 											value={rule.end}
 											onChange={(e) =>
 												handleScheduleTimeChange(
@@ -827,30 +707,28 @@ export default function ProviderSettings() {
 													e.target.value,
 												)
 											}
-											className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-violet-500"
+											className="min-h-11 min-w-0 flex-1 rounded-xl border border-line-2 bg-sheet px-2.5 text-ink sm:w-32 sm:flex-none"
 										/>
 									</div>
 								) : (
-									<span className="text-xs text-slate-500 font-medium italic">
-										Off Day
+									<span className="text-[15px] text-ink-2">
+										Day off
 									</span>
 								)}
 							</div>
 						))}
-					</div>
+					</fieldset>
 
 					<div className="flex justify-end pt-2">
-						<SubmitBtn loading={scheduleLoading}>Save Schedule</SubmitBtn>
+						<SubmitBtn loading={scheduleLoading} disabled={scheduleState === "loading" || scheduleState === "error"}>Save hours</SubmitBtn>
 					</div>
 				</form>
 			</Card>
 
 			<Card
 				id="password"
-				icon={Lock}
 				title="Change password"
 				subtitle="Use a strong password you don't reuse."
-				accent="emerald"
 			>
 				<form onSubmit={savePassword} className="space-y-4">
 					{[
@@ -862,20 +740,19 @@ export default function ProviderSettings() {
 						{
 							key: "next",
 							label: "New password",
-							placeholder: "At least 6 characters",
+							placeholder: "At least 8 characters",
 						},
 						{
 							key: "confirm",
 							label: "Confirm password",
 							placeholder: "Repeat new password",
 						},
-					].map(({ key, label, placeholder }) => (
+					].filter(({ key }) => key !== "current" || !authUser?.isGoogleUser).map(({ key, label, placeholder }) => (
 						<div key={key}>
-							<Label>
-								<Lock size={11} /> {label}
-							</Label>
+							<Label htmlFor={`ps-pwd-${key}`}>{label}</Label>
 							<TextInput
-								icon={Lock}
+								id={`ps-pwd-${key}`}
+								autoComplete={key === "current" ? "current-password" : "new-password"}
 								type={showPwd[key] ? "text" : "password"}
 								placeholder={placeholder}
 								value={pwd[key]}
@@ -884,9 +761,10 @@ export default function ProviderSettings() {
 									<button
 										type="button"
 										onClick={toggleShow(key)}
-										className="cursor-pointer text-slate-600 hover:text-slate-400 transition-colors"
+										aria-label={showPwd[key] ? "Hide password" : "Show password"}
+										className="flex h-10 w-10 cursor-pointer items-center justify-center text-ink-2 hover:text-genie"
 									>
-										{showPwd[key] ? <EyeOff size={14} /> : <Eye size={14} />}
+										{showPwd[key] ? <EyeOff size={18} /> : <Eye size={18} />}
 									</button>
 								}
 							/>
@@ -895,7 +773,7 @@ export default function ProviderSettings() {
 									{[1, 2, 3, 4].map((n) => (
 										<div
 											key={n}
-											className={`h-[3px] flex-1 rounded-full transition-all duration-300 ${n <= pwdStrength ? strengthColor : "bg-slate-700"}`}
+											className={`h-[3px] flex-1 rounded-full transition-all duration-300 ${n <= pwdStrength ? strengthColor : "bg-mist"}`}
 										/>
 									))}
 								</div>
@@ -912,20 +790,18 @@ export default function ProviderSettings() {
 
 			<Card
 				id="danger"
-				icon={AlertTriangle}
-				title="Danger zone"
-				subtitle="Permanent actions that cannot be undone."
-				accent="red"
+				title="Delete account"
+				subtitle="This can't be undone."
 			>
-				<p className="text-sm text-slate-500 leading-relaxed mb-5">
+				<p className="mb-5 text-ink-2">
 					Deleting your account permanently removes your provider profile,
-					services, availability slots, and all associated data.
+					services, hours and all associated data.
 				</p>
 				{!deleteOpen ? (
 					<button
 						type="button"
 						onClick={() => setDeleteOpen(true)}
-						className="cursor-pointer flex items-center gap-2 px-4 py-2.5 bg-red-500/10 hover:bg-red-500/15 border border-red-500/20 hover:border-red-500/30 text-red-400 rounded-xl text-sm font-bold transition-all"
+						className="cursor-pointer flex items-center gap-2 px-4 py-2.5 bg-rust-tint hover:bg-rust-tint border border-rust/25 hover:border-rust/50 text-rust rounded-xl text-sm font-bold transition-all"
 					>
 						<Trash2 size={14} /> Delete provider account
 					</button>
@@ -935,11 +811,11 @@ export default function ProviderSettings() {
 							initial={{ opacity: 0, y: -6 }}
 							animate={{ opacity: 1, y: 0 }}
 							exit={{ opacity: 0 }}
-							className="space-y-3 p-4 bg-red-500/[0.04] border border-red-500/20 rounded-xl"
+							className="space-y-3 p-4 bg-rust-tint border border-rust/25 rounded-xl"
 						>
-							<p className="text-xs text-red-400 leading-relaxed">
+							<p className="text-[15px] text-ink">
 								Type{" "}
-								<span className="font-black font-mono tracking-widest">
+								<span className="font-bold font-mono">
 									DELETE MY ACCOUNT
 								</span>{" "}
 								to confirm permanently.
@@ -949,7 +825,7 @@ export default function ProviderSettings() {
 								placeholder="DELETE MY ACCOUNT"
 								value={phrase}
 								onChange={(e) => setPhrase(e.target.value)}
-								className="w-full px-4 py-2.5 bg-slate-800 border border-red-500/30 focus:border-red-500/50 rounded-xl text-sm text-white font-mono tracking-widest placeholder-slate-700 focus:outline-none transition-all"
+								className="w-full px-4 py-2.5 bg-sheet border border-rust/25 focus:border-rust/25 rounded-xl text-sm text-ink font-mono placeholder-ink-3 focus:outline-none transition-all"
 							/>
 							<div className="flex gap-2 pt-1">
 								<button
@@ -958,7 +834,7 @@ export default function ProviderSettings() {
 										setDeleteOpen(false);
 										setPhrase("");
 									}}
-									className="flex-1 py-2.5 text-sm font-medium text-slate-400 bg-slate-800 border border-slate-700 rounded-xl hover:bg-slate-700 transition-colors"
+									className="flex-1 py-2.5 text-sm font-medium text-ink-3 bg-sheet border border-line rounded-xl hover:bg-mist transition-colors"
 								>
 									Cancel
 								</button>
@@ -966,7 +842,7 @@ export default function ProviderSettings() {
 									type="button"
 									disabled={phrase !== "DELETE MY ACCOUNT" || deleteLoading}
 									onClick={deleteAccount}
-									className="cursor-pointer flex-1 py-2.5 text-sm font-bold text-white bg-red-600 hover:bg-red-500 disabled:bg-red-950 disabled:text-red-800 border border-red-500/30 rounded-xl transition-all flex items-center justify-center gap-2"
+									className="cursor-pointer flex-1 py-2.5 text-sm font-bold text-white bg-rust hover:bg-rust/90 disabled:opacity-50 rounded-xl transition-all flex items-center justify-center gap-2"
 								>
 									{deleteLoading ? (
 										<span className="inline-flex items-center justify-center w-4 h-4 scale-[0.35] origin-center -mx-1">
@@ -983,10 +859,6 @@ export default function ProviderSettings() {
 				)}
 			</Card>
 
-			<div className="flex items-center gap-2 text-slate-300 text-[13px] pb-2">
-				<ShieldCheck size={12} className="text-emerald-400" /> Data stored
-				securely. Your information is never shared.
-			</div>
 		</div>
 	);
 }

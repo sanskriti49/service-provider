@@ -1,252 +1,109 @@
-import { Search, ArrowRight, X, CircleAlert } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, Search, X } from "lucide-react";
 import { useFetch } from "../hooks/useFetch";
-
 import { API_URL } from "../config";
+import ServicePicture from "./ServicePicture";
+import { formatINR } from "../utils/format";
+import { matchServices } from "../utils/serviceSearch";
+
 export const SearchBar = () => {
 	const navigate = useNavigate();
+	const listId = useId();
+	const boxRef = useRef(null);
 	const [query, setQuery] = useState("");
-	const [suggestions, setSuggestions] = useState([]);
+	const [open, setOpen] = useState(false);
 	const [activeIndex, setActiveIndex] = useState(-1);
+	const { data, loading, error, retry } = useFetch(`${API_URL}/api/services/v1`);
 
-	const [showError, setShowError] = useState(false);
-	const [isShaking, setIsShaking] = useState(false);
-
-	const searchContainerRef = useRef(null);
-
-	const {
-		data: apiResponse,
-		loading,
-		error,
-		retry,
-	} = useFetch(`${API_URL}/api/services/v1`);
-
-	const allServices = useMemo(() => Array.isArray(apiResponse)
-		? apiResponse : apiResponse?.services || apiResponse?.data || [], [apiResponse]);
+	const services = useMemo(() => (Array.isArray(data) ? data : data?.services || data?.data || []), [data]);
+	const text = query.trim();
+	const suggestions = useMemo(
+		() => (text.length > 1 ? matchServices(services, text).slice(0, 6) : []),
+		[services, text],
+	);
+	const ready = !loading && !error;
+	const noMatch = ready && services.length > 0 && text.length > 1 && suggestions.length === 0;
+	const showList = open && ready && suggestions.length > 0;
 
 	useEffect(() => {
-		setShowError(false);
-
-		if (query.length > 1 && allServices.length > 0) {
-			const filtered = allServices.filter((service) =>
-				(service.name || service.title || service.serviceName)
-					?.toLowerCase()
-					.includes(query.toLowerCase()),
-			);
-			setSuggestions(filtered);
-		} else {
-			setSuggestions([]);
-		}
-	}, [query, allServices]);
-
-	useEffect(() => {
-		const handler = (e) => {
-			if (
-				searchContainerRef.current &&
-				!searchContainerRef.current.contains(e.target)
-			) {
-				setSuggestions([]);
-				setShowError(false);
-			}
+		const close = (event) => {
+			if (!boxRef.current?.contains(event.target)) setOpen(false);
 		};
-		document.addEventListener("mousedown", handler);
-		return () => document.removeEventListener("mousedown", handler);
+		document.addEventListener("mousedown", close);
+		return () => document.removeEventListener("mousedown", close);
 	}, []);
 
-	const handleSelectService = (service) => {
-		setQuery(service.name);
-		setSuggestions([]);
+	const go = (service) => {
+		setOpen(false);
 		navigate(`/services/${service.slug}`);
 	};
 
-	const triggerError = () => {
-		setShowError(true);
-		setIsShaking(true);
-
-		setTimeout(() => setIsShaking(false), 500);
+	const submit = (event) => {
+		event.preventDefault();
+		if (!text || !ready) return;
+		const pick = suggestions[activeIndex] || suggestions[0];
+		if (pick) go(pick);
 	};
 
-	const handleSubmit = (e) => {
-		e.preventDefault();
-		if (!query.trim() || loading || error) return;
-
-		const exact = allServices.find(
-			(s) => s.name.toLowerCase() === query.trim().toLowerCase(),
-		);
-
-		if (exact) return handleSelectService(exact);
-		if (suggestions[0]) return handleSelectService(suggestions[0]);
-
-		triggerError();
-	};
-
-	const handleKeyDown = (e) => {
-		if (loading || error || suggestions.length === 0) return;
-		switch (e.key) {
-			case "ArrowDown":
-				e.preventDefault();
-				setActiveIndex((i) => (i + 1) % suggestions.length);
-				break;
-			case "ArrowUp":
-				e.preventDefault();
-				setActiveIndex(
-					(i) => (i - 1 + suggestions.length) % suggestions.length,
-				);
-				break;
-			case "Enter":
-				e.preventDefault();
-				if (activeIndex >= 0 && suggestions[activeIndex]) handleSelectService(suggestions[activeIndex]);
-				else handleSubmit(e);
-				break;
-			case "Escape":
-				setSuggestions([]);
-				setShowError(false);
-				break;
-		}
-	};
-
-	const clearInput = () => {
-		setQuery("");
-		setSuggestions([]);
-		setShowError(false);
+	const onKeyDown = (event) => {
+		if (event.key === "Escape") return setOpen(false);
+		if (!suggestions.length || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+		event.preventDefault();
+		setOpen(true);
+		const step = event.key === "ArrowDown" ? 1 : -1;
+		setActiveIndex((i) => (i + step + suggestions.length) % suggestions.length);
 	};
 
 	return (
-		<form
-			className="w-full max-w-2xl mx-auto relative z-30"
-			onSubmit={handleSubmit}
-			ref={searchContainerRef}
-			autoComplete="off"
-		>
-			<div
-				className={`relative w-full h-16 flex items-center group transition-transform duration-100 ${
-					isShaking ? "translate-x-[-10px] animate-shake" : ""
-				}`}
-				style={
-					isShaking
-						? { animation: "shake 0.4s cubic-bezier(.36,.07,.19,.97) both" }
-						: {}
-				}
-			>
+		<form ref={boxRef} onSubmit={submit} autoComplete="off" className="relative z-30 w-full text-left">
+			<div className={`relative flex h-16 items-center rounded-full glass-strong ${noMatch ? "!border-lamp" : "focus-within:!border-genie"}`}>
+				<Search size={20} aria-hidden="true" className="pointer-events-none absolute left-4 text-ink-3" />
 				<input
 					type="text"
 					value={query}
-					onKeyDown={handleKeyDown}
-					onChange={(e) => {
-						setQuery(e.target.value);
-						setActiveIndex(-1);
-					}}
-					placeholder="What service do you need?"
+					onChange={(event) => { setQuery(event.target.value); setActiveIndex(-1); setOpen(true); }}
+					onFocus={() => setOpen(true)}
+					onKeyDown={onKeyDown}
+					placeholder="What needs doing?"
 					aria-label="Search services"
 					aria-describedby="service-search-status"
-					className={`w-full h-full pl-12 pr-[5.5rem] md:pr-44 py-4 text-base md:text-lg rounded-full border bg-white shadow-xl focus:outline-none transition-all duration-300 placeholder:text-gray-400 text-gray-800
-                    ${
-											showError
-												? "border-red-400 ring-4 ring-red-500/10 shadow-red-500/10"
-												: "border-gray-200 shadow-violet-900/5 focus:ring-4 focus:ring-violet-500/10 focus:border-violet-500"
-										}`}
+					aria-controls={showList ? listId : undefined}
+					aria-activedescendant={showList && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+					className={`h-full w-full rounded-full bg-transparent !shadow-none pl-12 ${text ? "pr-28" : "pr-16"} text-lg text-ink outline-none placeholder:text-ink-3 sm:pr-40`}
 				/>
-
-				<div
-					className={`absolute left-4 pointer-events-none transition-colors duration-300 z-10 ${
-						showError
-							? "text-red-500"
-							: "text-violet-400 group-focus-within:text-violet-600"
-					}`}
-				>
-					<Search className="w-5 h-5" />
-				</div>
-
 				{query && (
-					<button
-						type="button"
-						aria-label="Clear search"
-						onClick={clearInput}
-						className="absolute right-[3.5rem] md:right-[10.5rem] p-1.5 rounded-full hover:bg-gray-100 text-gray-400 hover:text-red-500 transition-all z-20 cursor-pointer"
-					>
-						<X className="h-4 w-4" />
+					<button type="button" aria-label="Clear search" onClick={() => { setQuery(""); setActiveIndex(-1); }}
+						className="absolute right-16 rounded-lg p-2 text-ink-3 hover:bg-mist hover:text-ink sm:right-32">
+						<X size={18} />
 					</button>
 				)}
-
-				<button
-					type="submit"
-					aria-label="Search"
-					disabled={!query.trim() || loading || !!error}
-					className={`cursor-pointer absolute right-2 top-2 bottom-2 
-                    aspect-square md:aspect-auto md:px-6 rounded-full 
-                    text-white shadow-lg 
-                    hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none
-                    transition-all duration-300 flex items-center justify-center gap-2 z-20
-                    ${
-											showError
-												? "bg-red-500 shadow-red-500/30 hover:bg-red-600"
-												: "bg-gradient-to-r from-violet-600 to-indigo-600 shadow-violet-500/30 hover:shadow-violet-500/50 hover:from-violet-500 hover:to-indigo-500"
-										}`}
-				>
-					<span className="hidden md:inline font-medium tracking-wide">
-						{showError ? "Retry" : "Search"}
-					</span>
-					<ArrowRight className="w-5 h-5 md:w-4 md:h-4" />
+				<button type="submit" aria-label="Search" disabled={!text || !ready}
+					className={`absolute bottom-1.5 right-1.5 top-1.5 inline-flex min-w-12 items-center justify-center gap-2 rounded-full px-3.5 font-semibold sm:px-6 ${!text || !ready ? "well cursor-not-allowed text-ink-3" : "jelly bg-genie text-white hover:bg-genie-deep"}`}>
+					<span className="hidden sm:inline">Search</span>
+					<ArrowRight size={18} className="sm:hidden" aria-hidden="true" />
 				</button>
 			</div>
-			<div id="service-search-status" role="status" className="h-10 mt-2 text-sm leading-5 text-violet-950">
-				{loading && "Connecting to services… You can keep typing."}
-				{error && <span>Services are temporarily unavailable. <button type="button" onClick={retry} className="font-semibold underline underline-offset-4 cursor-pointer">Retry</button></span>}
+
+			<div id="service-search-status" role="status" className="min-h-6 pt-2 text-sm text-ink-2">
+				{loading && "Loading services. You can keep typing."}
+				{error && <span>Services are temporarily unavailable. <button type="button" onClick={retry} className="font-semibold text-genie underline underline-offset-4">Retry</button></span>}
+				{noMatch && <span>Nothing matches “{text}”. Try a simpler word, or <Link to="/services" className="font-semibold text-genie underline underline-offset-4">see the full list</Link>.</span>}
 			</div>
 
-			{!loading && !error && suggestions.length > 0 && (
-				<ul className="absolute top-full left-0 right-0 mt-3 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-gray-100 z-50 overflow-hidden ring-1 ring-black/5 animate-in fade-in slide-in-from-top-2 duration-200">
+			{showList && (
+				<ul id={listId} role="listbox" aria-label="Matching services" className="absolute inset-x-0 top-[4.4rem] z-50 overflow-hidden rounded-3xl glass-strong p-1.5">
 					{suggestions.map((service, i) => (
-						<li
-							key={service.id || i}
-							onClick={() => handleSelectService(service)}
-							className={`px-6 py-4 cursor-pointer text-left text-gray-700 font-medium hover:bg-violet-50 hover:text-violet-700 transition-colors border-b border-gray-50 last:border-none flex items-center justify-between group ${
-								i === activeIndex ? "bg-violet-50 text-violet-700" : ""
-							}`}
-						>
-							<span>{service.name}</span>
-							<ArrowRight className="w-4 h-4 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-violet-400" />
+						<li key={service.id || service.slug} id={`${listId}-${i}`} role="option" aria-selected={i === activeIndex}
+							onClick={() => go(service)}
+							onMouseEnter={() => setActiveIndex(i)}
+							className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-2 ${i === activeIndex ? "bg-genie-tint" : ""}`}>
+							<span className="flex items-center gap-3 font-semibold text-ink"><ServicePicture service={service} className="h-10 w-13 shrink-0 rounded-lg" />{service.name}</span>
+							{service.price && <span className="shrink-0 text-sm text-ink-2">from {formatINR(service.price)}</span>}
 						</li>
 					))}
 				</ul>
 			)}
-
-			{showError && suggestions.length === 0 && (
-				<div className="absolute top-full left-0 right-0 mt-3 p-4 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-red-100 z-50 animate-in fade-in slide-in-from-top-2 duration-200 ring-1 ring-red-500/10">
-					<div className="flex items-start gap-4">
-						<div className="p-2 bg-red-50 rounded-full text-red-500 shrink-0">
-							<CircleAlert className="w-6 h-6" />
-						</div>
-						<div className="flex-1">
-							<h3 className="font-semibold text-gray-900">No services found</h3>
-							<p className="text-sm text-gray-500 mt-1">
-								We couldn't find a match for "
-								<span className="font-medium text-gray-800">{query}</span>".
-							</p>
-							<p className="text-sm text-gray-400 mt-2">
-								Try searching for "Plumbing", "Cleaning", or "Electrician".
-							</p>
-						</div>
-						<button
-							type="button"
-							onClick={clearInput}
-							className="cursor-pointer text-xs font-medium px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg transition-colors"
-						>
-							Clear
-						</button>
-					</div>
-				</div>
-			)}
-
-			<style>{`
-                @keyframes shake {
-                    10%, 90% { transform: translate3d(-1px, 0, 0); }
-                    20%, 80% { transform: translate3d(2px, 0, 0); }
-                    30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
-                    40%, 60% { transform: translate3d(4px, 0, 0); }
-                }
-            `}</style>
 		</form>
 	);
 };

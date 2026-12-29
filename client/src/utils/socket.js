@@ -1,3 +1,4 @@
+import { noticeText } from "./noticeText.js";
 import { io } from "socket.io-client";
 import { toast } from "sonner";
 
@@ -18,15 +19,10 @@ export function getSocket() {
 	if (!socketInstance) {
 		socketInstance = io(API_URL || undefined, socketOptions(token));
 
-		socketInstance.on("connect", () => {
-			console.log("⚡ Real-time WebSocket connected");
-		});
-
 		socketInstance.on("notification:new", (notification) => {
-			console.log("🔔 Incoming real-time notification:", notification);
-
-			toast(notification.title || "New Notification", {
-				description: notification.message,
+			const notice = noticeText(notification);
+			toast(notice.title, {
+				description: notice.message,
 				duration: 5000,
 			});
 
@@ -35,9 +31,6 @@ export function getSocket() {
 			);
 		});
 
-		socketInstance.on("disconnect", () => {
-			console.log("⚡ Real-time WebSocket disconnected");
-		});
 	}
 	// A renewed token must never reuse another session's authenticated socket.
 	if (socketInstance.auth.token !== token) {

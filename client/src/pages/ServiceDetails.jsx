@@ -1,74 +1,43 @@
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { serviceArt } from "../utils/serviceArt";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StarIcon } from "@heroicons/react/24/solid";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import {
-	ArrowLeft,
-	ChevronDown,
-	Clock,
-	Calendar,
-	CheckCircle2,
-	MapPin,
-	Navigation,
-	SlidersHorizontal,
-	Sparkles,
-	MessageSquare,
-	Star,
-	ThumbsUp,
-} from "lucide-react";
-import { ScrollToPlugin } from "gsap/ScrollToPlugin";
-import { UNIT_LABELS } from "../utils/pricingHelper";
-import ReviewModal from "../ui/ReviewModal";
-import { apiCache } from "../utils/apiCache";
-import VerifiedBadge from "../ui/VerifiedBadge";
-import TaskGenieLoader from "../ui/TaskGenieLoader";
-import CustomerServiceLocation from "../ui/CustomerServiceLocation";
-import useModal from "../hooks/useModal";
-
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ChevronLeft, MapPin } from "lucide-react";
 import { API_URL } from "../config";
+import useModal from "../hooks/useModal";
+import { apiCache } from "../utils/apiCache";
+import { formatDay, formatINR, formatTime, relativeDay, unitSuffix } from "../utils/format";
 import { locationParams, requestCacheKey, createRequestGuard, serviceLocation, indiaDate, validCoordinates, reverseLocation } from "../utils/serviceLocation";
-gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
+import CustomerServiceLocation from "../ui/CustomerServiceLocation";
+import VerifiedBadge from "../ui/VerifiedBadge";
+import { Avatar, Button, EmptyState, ErrorState, Rating, Skeleton } from "../ui/kit";
 
-const formatTime = (timeStr) => {
-	if (!timeStr) return "";
-	const [hours, minutes] = timeStr.split(":");
-	const date = new Date();
-	date.setHours(parseInt(hours, 10));
-	date.setMinutes(parseInt(minutes, 10));
+const DAY_MS = 86400000;
+const selectCls = "min-h-11 w-full rounded-xl border border-line-2 bg-sheet px-3 text-[15px] font-semibold text-ink disabled:cursor-not-allowed disabled:text-ink-3";
 
-	return date.toLocaleTimeString("en-US", {
-		hour: "numeric",
-		minute: "2-digit",
-		hour12: true,
-	});
-};
+const Filter = ({ label, children }) => (
+	<label className="min-w-0"><span className="mb-1 block text-sm text-ink-2">{label}</span>{children}</label>
+);
 
 const ServiceDetails = () => {
 	const { slug } = useParams();
 
 	const [service, setService] = useState(null);
-	const navigate = useNavigate();
 	const [providers, setProviders] = useState([]);
 	const [serviceLoading, setServiceLoading] = useState(true);
 	const [providersLoading, setProvidersLoading] = useState(true);
 	const [error, setError] = useState(null);
-	const [expandedIndex, setExpandedIndex] = useState(-1);
+	const [expandedId, setExpandedId] = useState(null);
 	const [userCoords, setUserCoords] = useState(null);
 	const [sortBy, setSortBy] = useState("recommended");
 	const [radius, setRadius] = useState(50);
+	const [day, setDay] = useState("");
+	const [minRating, setMinRating] = useState("");
+	const [maxPrice, setMaxPrice] = useState("");
 	const providerRequests = useRef(createRequestGuard());
 	const locationRevision = useRef(0);
 	const [retry, setRetry] = useState(0);
 	const [isLocating, setIsLocating] = useState(false);
 	const initialLocationChecked = useRef(false);
-
-	const mainRef = useRef(null);
-	const headerRef = useRef(null);
-	const contentRef = useRef(null);
-	const scrollRef = useRef(null);
-
-	const isAnyExpanded = expandedIndex !== -1;
 
 	const updateLocationWithReverse = async (lat, lng, revision) => {
 		const initial = serviceLocation({
@@ -160,7 +129,9 @@ const ServiceDetails = () => {
 					const response = await fetch(`${API_URL}/api/services/v1/${slug}`, {
 						signal: request.signal,
 					});
-					if (!response.ok) throw new Error("Service not found");
+					// A missing service gets its own page; anything else is a failed load worth retrying.
+					if (response.status === 404) return;
+					if (!response.ok) throw new Error("We couldn't load this service.");
 					serviceData = await response.json();
 					if (request.current()) apiCache.set(serviceKey, serviceData, 300000);
 				}
@@ -187,6 +158,7 @@ const ServiceDetails = () => {
 					sort_by: sortBy,
 					radius: String(radius),
 					...locationParams(userCoords),
+					...(day && userCoords ? { date: day } : {}),
 				};
 				const key = requestCacheKey("providers", parameters);
 				let data = apiCache.get(key);
@@ -207,7 +179,7 @@ const ServiceDetails = () => {
 				}
 				if (request.current()) {
 					setProviders(data);
-					setExpandedIndex(-1);
+					setExpandedId(null);
 				}
 			} catch (err) {
 				if (request.current()) setError(err.message);
@@ -220,284 +192,146 @@ const ServiceDetails = () => {
 		}
 		fetchServiceAndProviders();
 		return request.cancel;
-	}, [slug, userCoords, sortBy, radius, retry]);
+	}, [slug, userCoords, sortBy, radius, day, retry]);
 
-	useEffect(() => {
-		if (!serviceLoading && service && mainRef.current) {
-			let ctx = gsap.context(() => {
-				const tl = gsap.timeline({
-					scrollTrigger: {
-						trigger: mainRef.current,
-						start: "top top",
-						end: "+=500",
-						scrub: 1,
-					},
-				});
-				tl.to(headerRef.current.querySelector("img"), {
-					opacity: 0.3,
-					ease: "power1.inOut",
-				});
-				tl.to(
-					headerRef.current.querySelector("#header-content"),
-					{
-						opacity: 0,
-						y: -50,
-						ease: "power1.inOut",
-					},
-					0,
-				);
+	const days = useMemo(() => Array.from({ length: 7 }, (_, i) => indiaDate(new Date(Date.now() + i * DAY_MS))), []);
 
-				ScrollTrigger.create({
-					trigger: headerRef.current,
-					start: "top top",
-					end: `bottom+=${contentRef.current.offsetHeight} top`,
-					pin: true,
-					pinSpacing: false,
-				});
+	// Price steps come from the providers on screen, so every option can return something.
+	const priceSteps = useMemo(() => {
+		const prices = providers.map((p) => Number(p.price)).filter((n) => n > 0).sort((a, b) => a - b);
+		if (prices.length < 3) return [];
+		const step = prices[prices.length - 1] > 1000 ? 100 : 50;
+		return [...new Set([0.25, 0.5, 0.75].map((q) => Math.ceil(prices[Math.floor(q * (prices.length - 1))] / step) * step))];
+	}, [providers]);
+	const shown = useMemo(
+		() => providers.filter((p) => (!minRating || Number(p.rating) >= Number(minRating)) && (!maxPrice || Number(p.price) <= Number(maxPrice))),
+		[providers, minRating, maxPrice],
+	);
+	const lowest = useMemo(() => (shown.length > 1 ? Math.min(...shown.map((p) => Number(p.price))) : null), [shown]);
+	const filtered = Boolean(minRating || maxPrice || day);
+	const clearFilters = () => { setMinRating(""); setMaxPrice(""); setDay(""); };
+	const wider = radius < 100 ? 100 : Math.min(500, radius * 2);
 
-				gsap.to(scrollRef.current, {
-					y: -10,
-					repeat: -1,
-					yoyo: true,
-					ease: "sine.inOut",
-					duration: 1,
-				});
-
-				gsap.to(scrollRef.current, {
-					scrollTrigger: {
-						trigger: headerRef.current,
-						start: "top top",
-						end: "+=300",
-						scrub: true,
-					},
-					opacity: 0,
-					scale: 0.5,
-				});
-			}, mainRef);
-
-			return () => ctx.revert();
-		}
-	}, [serviceLoading, service]);
-
-	const handleScrollDown = () => {
-		gsap.to(window, {
-			duration: 0.5,
-			scrollTo: contentRef.current,
-			ease: "power2.inOut",
-		});
-	};
-
-	const handleToggleExpand = (index) => {
-		setExpandedIndex((prevIndex) => (prevIndex === index ? -1 : index));
-	};
-
-	if (serviceLoading && !service) {
+	if (!service && !serviceLoading && error) {
 		return (
-			<TaskGenieLoader
-				fullScreen
-				message="Loading Available Experts"
-				submessage="Finding verified professionals for your request..."
-			/>
+			<div className="mx-auto w-full max-w-2xl px-4 py-16 sm:px-6">
+				<ErrorState title="This page didn't load" onRetry={() => setRetry((n) => n + 1)}>Check your connection and try again.</ErrorState>
+			</div>
 		);
 	}
 
 	if (!service && !serviceLoading) {
 		return (
-			<section className="bg-[#191034] text-white min-h-screen flex items-center justify-center p-4">
-				<div className="text-center max-w-lg mx-auto">
-					<div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-violet-600/20 border border-violet-500/30 flex items-center justify-center text-violet-400 shadow-xl shadow-violet-900/30">
-						<Sparkles size={32} />
-					</div>
-					<h2 className="text-3xl font-bold bricolage-grotesque">
-						{service ? "No Providers Available Yet" : "Service Not Found"}
-					</h2>
-					<p className="font-geist text-gray-300 mt-3 text-sm leading-relaxed">
-						{service
-							? "We're currently expanding our network of verified professionals for this category. In the meantime, check out other popular services or reach out to our support team."
-							: "The service you're looking for might have been moved or doesn't exist :("}
-					</p>
-					<div className="mt-8 flex items-center justify-center gap-4 flex-wrap">
-						<Link
-							to="/services"
-							className="font-geist inline-flex items-center gap-2 bg-violet-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-violet-500 transition-all shadow-lg shadow-violet-900/40 cursor-pointer"
-						>
-							<span>Explore All Services</span>
-						</Link>
-						<Link
-							to="/"
-							className="font-geist inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 text-white px-6 py-3 rounded-xl font-semibold border border-white/10 transition-all cursor-pointer"
-						>
-							<span>Go Back Home</span>
-						</Link>
-					</div>
-				</div>
-			</section>
+			<div className="mx-auto w-full max-w-2xl px-4 py-16 sm:px-6">
+				<EmptyState scene="search" title="We couldn't find that service" action={<Button to="/services">Browse all services</Button>}>
+					It may have been renamed or removed.
+				</EmptyState>
+			</div>
 		);
 	}
 
-	const handleGoBack = () => {
-		if (window.history.length > 1) {
-			navigate(-1);
-		} else {
-			navigate("/");
-		}
-	};
-
 	return (
-		<section ref={mainRef} className="bg-[#191034] text-white">
-			<div ref={headerRef} className="relative z-10 h-[90vh] w-full">
-				<div className="sticky top-0 h-full w-full flex flex-col">
-					<div
-						onClick={handleGoBack}
-						className="cursor-pointer z-[20] m-10 p-2 w-16 h-16 rounded-full border border-violet-400/50 flex items-center justify-center bg-black/20 backdrop-blur-sm text-violet-300 hover:bg-violet-500/20 hover:border-violet-400 transition-all duration-300"
-					>
-						<ArrowLeft />
-					</div>
-					<img
-						src={service.image_url}
-						alt={service.name}
-						className="absolute inset-0 w-full h-full object-cover opacity-50"
-					/>
+		<div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+			<Link to="/services" className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-genie hover:underline hover:underline-offset-4"><ChevronLeft size={17} aria-hidden="true" />All services</Link>
 
-					<div className="absolute inset-0 bg-gradient-to-t from-[#191034] via-[#191034]/70 to-transparent"></div>
-					<div
-						id="header-content"
-						className="relative z-10 mt-auto p-8 md:p-12 lg:p-14 w-full max-w-7xl mx-auto text-left"
-					>
-						<h1 className="text-5xl md:text-6xl lg:text-6xl bricolage-grotesque text-white font-bold [text-shadow:_0_2px_10px_rgb(0_0_0_/_0.5)]">
-							{service.name}
-						</h1>
-						<p className="font-geist mt-4 max-w-xl text-gray-300 text-base md:text-lg [text-shadow:_0_1px_5px_rgb(0_0_0_/_0.5)]">
-							{service.description}
-						</p>
+			{service ? (
+				<header className={`mt-2 relative grid items-end overflow-hidden rounded-[2rem] glass-tint sm:grid-cols-[1.2fr_1fr] ${serviceArt(service).panel}`}>
+					<img src={serviceArt(service).src} alt="" width="480" height="360" className="order-first h-44 w-full object-cover object-bottom sm:absolute sm:inset-y-0 sm:right-0 sm:h-full sm:w-[46%] sm:[mask-image:linear-gradient(to_right,transparent,black_22%)]" />
+					<div className="min-w-0 self-center p-5 max-sm:bg-sheet max-sm:pt-1 sm:p-10">
+						<h1 className="text-4xl leading-tight text-ink sm:text-6xl">{service.name}</h1>
+						<p className="mt-2 hidden max-w-xl text-lg text-ink sm:block">{service.description}</p>
+						{service.price && <p className="mt-1 text-ink sm:mt-3">Usually from <span className="font-bold text-ink">{formatINR(service.price)}</span> {unitSuffix(service.price_unit)}</p>}
 					</div>
+				</header>
+			) : <Skeleton className="mt-2 h-32" />}
+
+			<div className="mt-7">
+				<CustomerServiceLocation value={userCoords} onLocate={requestLocation} isLocating={isLocating}
+					onChange={(location) => { locationRevision.current++; setUserCoords(location); setIsLocating(false); }} />
+			</div>
+
+			<div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+				<Filter label="Free on">
+					<select value={day} onChange={(event) => setDay(event.target.value)} disabled={!userCoords} className={selectCls}>
+						<option value="">Any day</option>
+						{days.map((date) => <option key={date} value={date}>{relativeDay(date)}</option>)}
+					</select>
+				</Filter>
+				<Filter label="Price">
+					<select value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} className={selectCls}>
+						<option value="">Any price</option>
+						{[...new Set([...priceSteps, ...(maxPrice ? [Number(maxPrice)] : [])])].sort((a, b) => a - b).map((price) => <option key={price} value={price}>Up to {formatINR(price)}</option>)}
+					</select>
+				</Filter>
+				<Filter label="Rating">
+					<select value={minRating} onChange={(event) => setMinRating(event.target.value)} className={selectCls}>
+						<option value="">Any rating</option>
+						<option value="4">4.0 and up</option>
+						<option value="4.5">4.5 and up</option>
+					</select>
+				</Filter>
+				<Filter label="Distance">
+					<select aria-label="Search radius" value={radius} onChange={(event) => setRadius(Number(event.target.value))} disabled={!userCoords} className={selectCls}>
+						{[25, 50, 100, 200, 500].map((km) => <option key={km} value={km}>Within {km} km</option>)}
+					</select>
+				</Filter>
+				<div className="col-span-2 sm:col-span-1">
+					<Filter label="Sort by">
+						<select value={sortBy} onChange={(event) => setSortBy(event.target.value)} className={selectCls}>
+							<option value="recommended">Best match</option>
+							<option value="price_asc">Lowest price</option>
+							<option value="price_desc">Highest price</option>
+							<option value="rating">Highest rated</option>
+							<option value="distance" disabled={!userCoords}>Nearest</option>
+						</select>
+					</Filter>
 				</div>
 			</div>
 
-			<div
-				ref={scrollRef}
-				onClick={handleScrollDown}
-				className="fixed right-8 -translate-x-1/2 z-20 cursor-pointer"
-			>
-				<div className="w-12 h-12 rounded-full border border-violet-400/50 flex items-center justify-center bg-black/20 backdrop-blur-sm text-violet-300 hover:bg-violet-500/20 hover:border-violet-400 transition-all duration-300">
-					<ChevronDown size={28} />
-				</div>
+			<div className="mt-8 flex min-h-11 items-center justify-between gap-4">
+				<h2 role="status" className="text-xl font-bold text-ink">
+					{providersLoading ? "Finding providers…" : error ? "Providers" : `${shown.length} ${shown.length === 1 ? "provider" : "providers"}${day ? ` free ${relativeDay(day).toLowerCase() === "today" || relativeDay(day) === "Tomorrow" ? relativeDay(day).toLowerCase() : `on ${relativeDay(day)}`}` : ""}`}
+				</h2>
+				{filtered && !providersLoading && <Button variant="quiet" size="sm" onClick={clearFilters}>Clear filters</Button>}
 			</div>
 
-			<div
-				ref={contentRef}
-				className="font-geist relative z-20 bg-[#191034] max-w-7xl mt-10 mx-auto py-16 sm:py-10 px-4 sm:px-6 lg:px-8 rounded-t-3xl border-t border-violet-800/50 shadow-2xl shadow-black/50"
-			>
-				<div className="flex flex-col md:flex-row items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5">
-					<div>
-						<h2 className="text-3xl sm:text-4xl font-bold text-gray-200 bricolage-grotesque">
-							Available Experts
-						</h2>
-						<p className="mt-1 text-gray-400 text-sm">
-							Choose your service location and search radius to find nearby providers.
-						</p>
-					</div>
+			{error && <ErrorState className="mt-3" title={error} onRetry={() => setRetry((current) => current + 1)}>Your filters are still selected.</ErrorState>}
 
-					{/* Geolocation matching controls */}
-					<div className="flex items-center gap-3 w-full md:w-auto flex-wrap">
-						{!userCoords ? (
-							<button
-								onClick={requestLocation}
-								disabled={isLocating}
-								className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/40 text-violet-300 text-xs font-semibold transition-all cursor-pointer"
-							>
-								<Navigation
-									size={12}
-									className={isLocating ? "animate-spin" : ""}
-								/>
-								<span>{isLocating ? "Locating..." : "Use My Location"}</span>
-							</button>
-						) : (
-							<div
-								className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-green-500/10 border border-green-500/30 text-green-300 text-xs font-medium max-w-[240px] truncate"
-								title={userCoords.address || "Location active"}
-							>
-								<MapPin size={12} className="shrink-0" />
-								<span className="truncate">
-									{userCoords.address && userCoords.address !== "Current Location"
-										? userCoords.address.split(",").slice(0, 2).join(",")
-										: "Location active"}
-								</span>
-							</div>
-						)}
-
-						<label className="flex items-center gap-2 bg-[#22194A] border border-white/10 px-3 py-1.5 rounded-xl text-xs">
- <span className="text-gray-400">Within:</span>
- <select aria-label="Search radius" value={radius} onChange={(event)=>setRadius(Number(event.target.value))} disabled={!userCoords} className="bg-[#22194A] text-white outline-none">
- {[25,50,100,200,500].map(km=><option key={km} value={km}>{km} km</option>)}
- </select>
- </label>
- <div className="flex items-center gap-2 bg-[#22194A] border border-white/10 px-3 py-1.5 rounded-xl text-xs">
-							<SlidersHorizontal size={12} className="text-violet-400" />
-							<span className="text-gray-400">Sort by:</span>
-							<select
-								value={sortBy}
-								onChange={(e) => setSortBy(e.target.value)}
-								className="bg-transparent text-white font-semibold outline-none cursor-pointer"
-							>
-								<option value="recommended" className="bg-[#191034]">
-									Recommended
-								</option>
-								<option value="distance" disabled={!userCoords} className="bg-[#191034]">
-									Nearest First
-								</option>
-								<option value="rating" className="bg-[#191034]">
-									Top Rated
-								</option>
-								<option value="price_asc" className="bg-[#191034]">
-									Price: Low to High
-								</option>
-							</select>
-						</div>
-					</div>
-				</div>
-
-				<CustomerServiceLocation value={userCoords} onChange={location=>{locationRevision.current++;setUserCoords(location);setIsLocating(false);}} />
- {error && <div role="alert" className="mb-6 rounded-xl border border-amber-400/30 p-4 text-amber-300">{error}<button onClick={()=>setRetry(current=>current+1)} className="ml-4 underline">Retry</button></div>}
- <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 items-start">
-					{providersLoading ? (
-						[...Array(3)].map((_, i) => (
-							<SkeletonCard key={i} />
-						))
-					) : (
-						<>
-							{!error && providers.length === 0 && <div className="col-span-full rounded-3xl border border-violet-500/20 bg-[#22194A] p-10 text-center">
- <h3 className="text-xl font-bold text-white">{userCoords ? `No providers found within ${radius} km` : "No providers available for this service"}</h3>
- <p className="mt-3 text-gray-400">{userCoords ? "Try a wider search area. Your service and filters will stay selected." : "Share your service location to search nearby."}</p>
- {userCoords && radius < 500 && <button className="mt-5 rounded-xl bg-violet-600 px-5 py-3 text-white cursor-pointer hover:bg-violet-500 transition-colors" onClick={()=>setRadius(radius < 100 ? 100 : Math.min(500,radius*2))}>Expand to {radius < 100 ? 100 : Math.min(500,radius*2)} km</button>}
- </div>}
- {providers.map((p, index) => (
-						<ProviderCard
-							key={p.user_id || index}
-							provider={p}
-							service={service}
-							userCoords={userCoords}
-							searchRadius={radius}
-							isExpanded={expandedIndex === index}
-							isAnyExpanded={isAnyExpanded}
-							onToggleExpand={() => handleToggleExpand(index)}
-						/>
+			{providersLoading ? (
+				<div className="mt-3 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-36" />)}</div>
+			) : !error && providers.length === 0 && !day ? (
+				<EmptyState scene="search" className="mt-3" title={userCoords ? `No providers found within ${radius} km` : "No providers offer this yet"}
+					action={userCoords && radius < 500 ? <Button onClick={() => setRadius(wider)}>Expand to {wider} km</Button> : <Button to="/services" variant="secondary">Browse other services</Button>}>
+					{userCoords ? "Try a wider area. Your other choices stay as they are." : "New providers join over time, so check back later."}
+				</EmptyState>
+			) : !error && shown.length === 0 ? (
+				<EmptyState scene="search" className="mt-3" title="No one matches those filters" action={<Button onClick={clearFilters}>Clear filters</Button>}>
+					Try another day, a higher price or any rating.
+				</EmptyState>
+			) : (
+				<ul className="mt-3 space-y-3">
+					{shown.map((provider) => (
+						<ProviderCard key={provider.user_id} provider={provider} service={service} userCoords={userCoords} searchRadius={radius} preferredDay={day}
+							isLowest={Number(provider.price) === lowest}
+							isExpanded={expandedId === provider.user_id}
+							onToggleExpand={() => setExpandedId((current) => (current === provider.user_id ? null : provider.user_id))} />
 					))}
-						</>
-					)}
-				</div>
-			</div>
-		</section>
+				</ul>
+			)}
+		</div>
 	);
 };
+
+const PERIODS = [["Morning", (h) => h < 12], ["Afternoon", (h) => h >= 12 && h < 17], ["Evening", (h) => h >= 17]];
 
 const ProviderCard = ({
 	provider,
 	service,
 	userCoords,
 	searchRadius,
+	preferredDay,
+	isLowest,
 	isExpanded,
-	isAnyExpanded,
 	onToggleExpand,
 }) => {
 	const navigate = useNavigate();
@@ -511,14 +345,12 @@ const ProviderCard = ({
 
 	const [reviewsData, setReviewsData] = useState(null);
 	const [loadingReviews, setLoadingReviews] = useState(false);
-	const [showReviewModal, setShowReviewModal] = useState(false);
 
 	const [selectedDateStr, setSelectedDateStr] = useState(null);
 	const [selectedTime, setSelectedTime] = useState(null);
-	const dateScrollRef = useRef(null);
 
 	const loadAvailability = async () => {
-  if (!validCoordinates(userCoords?.lat,userCoords?.lng)) {slotRequests.current.cancel();setAvailability([]);setSelectedTime(null);setSlotsError("Choose your service location above to check travel availability.");setLoadingSlots(false);return;}
+  if (!validCoordinates(userCoords?.lat,userCoords?.lng)) {slotRequests.current.cancel();setAvailability([]);setSelectedTime(null);setSlotsError("Add your address above to see when they can reach you.");setLoadingSlots(false);return;}
   const request = slotRequests.current.begin(); setLoadingSlots(true); setSlotsError(null); setSelectedTime(null);
   try {
    const parameters = { from:indiaDate(), days:"14", service_id:String(provider.service_id || service?.id || ""), ...locationParams(userCoords), ...(userCoords ? {radius:String(searchRadius)} : {}) };
@@ -557,8 +389,8 @@ const ProviderCard = ({
 	};
 
 	const handleOpenSchedule = () => {
+		if (!isExpanded || activeTab === "schedule") onToggleExpand();
 		setActiveTab("schedule");
-		onToggleExpand();
 	};
 	useEffect(()=>{
 		const requests=slotRequests.current;
@@ -621,9 +453,9 @@ const ProviderCard = ({
 
 	useEffect(() => {
 		if (validDates.length > 0 && !selectedDateStr) {
-			setSelectedDateStr(validDates[0]);
+			setSelectedDateStr(validDates.includes(preferredDay) ? preferredDay : validDates[0]);
 		}
-	}, [validDates, selectedDateStr]);
+	}, [validDates, selectedDateStr, preferredDay]);
 
 	useEffect(() => {
 		setSelectedTime(null);
@@ -636,433 +468,136 @@ const ProviderCard = ({
 		lockScroll: false,
 	});
 
-	return (
-		<div
-			className={`
-    relative flex flex-col bg-[#22194A] rounded-3xl overflow-hidden
-    transition-all duration-300 border border-white/5
-    ${
-			isExpanded
-				? "ring-2 ring-violet-500/60 shadow-2xl shadow-violet-900/30 scale-[1.02]"
-				: isAnyExpanded
-					? "opacity-60 pointer-events-none"
-					: "hover:-translate-y-2 hover:shadow-2xl hover:shadow-violet-900/30 hover:border-violet-500/30"
-		}
-  `}
-		>
-			<div className="p-7">
-				<div className="flex gap-5 items-start">
-					<div className="relative">
-						<div className="w-20 h-20 rounded-2xl overflow-hidden border-2 border-white/10 shadow-lg">
-							<img
-								src={
-									provider.photo ||
-									`https://ui-avatars.com/api/?name=${encodeURIComponent(provider.name)}&background=6d28d9&color=fff`
-								}
-								alt={provider.name}
-								className="w-full h-full object-cover"
-							/>
-						</div>
+	const book = () => navigate(`/book/${provider.custom_id}?service_id=${encodeURIComponent(provider.service_id)}&radius=${searchRadius}`, {
+		state: {
+			provider: { ...provider, service_id: provider.service_id },
+			serviceName: provider.service || service.name,
+			serviceLocation: serviceLocation(userCoords || {}),
+			searchRadius,
+			preloadedAvailability: availability,
+			selectedDateStr,
+			selectedSlot: {
+				date: selectedDateStr,
+				start_time: selectedTime.start,
+				end_time: selectedTime.end,
+				start: selectedTime.start,
+				end: selectedTime.end,
+			},
+		},
+	});
 
-						<div className="absolute -bottom-3 -right-2 bg-[#1a103f] border border-violet-500/30 px-2 py-1 rounded-lg flex items-center gap-1 shadow-lg">
-							<StarIcon className="h-3.5 w-3.5 text-yellow-400" />
-							<span className="text-xs font-bold text-white">
-								{provider.rating != null ? Number(provider.rating).toFixed(1) : "New"}
+	const showing = isExpanded ? activeTab : null;
+	const panelId = `provider-${provider.custom_id}`;
+	const reviews = reviewsData?.reviews || [];
+
+	return (
+		<li className={`rounded-3xl glass ${isExpanded ? "shadow-lift" : ""}`}>
+			<div className="grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:gap-6 sm:p-5">
+				<div className="flex min-w-0 gap-4">
+					<Avatar name={provider.name} photo={provider.photo} size="h-16 w-16 text-xl sm:h-20 sm:w-20" />
+					<div className="min-w-0">
+						<h3 className="text-xl font-bold leading-tight text-ink">{provider.name}</h3>
+						<div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px]">
+							<Rating value={provider.rating} />
+							{provider.is_verified && <VerifiedBadge />}
+							<span className="inline-flex items-center gap-1 text-ink-2">
+								<MapPin size={14} aria-hidden="true" />
+								{provider.distance_km != null ? `${Number(provider.distance_km).toFixed(1)} km away` : provider.location || "Area not listed"}
 							</span>
 						</div>
-					</div>
-
-					<div className="flex-1 min-w-0 pt-1">
-						<h3 className="plus-jakarta-sans font-bold text-[22px] text-white truncate">
-							{provider.name}
-						</h3>
-						<div className="flex items-center gap-2 text-xs text-violet-300/80 mt-1 mb-2.5 flex-wrap">
-							{provider.is_verified ? (
-								<VerifiedBadge size="sm" />
-							) : (
-								<div className="flex items-center gap-1 text-slate-300/80">
-									<CheckCircle2 size={12} className="text-violet-400" />
-									<span>Pro Partner</span>
-								</div>
-							)}
-
-							{provider.location && (
-								<span className="text-gray-400 text-[11px] truncate max-w-[150px]" title={provider.location}>
-									📍 {provider.location}
-								</span>
-							)}
-
-							{provider.distance_km == null && <span className="text-gray-400">Distance unknown</span>}
-							{provider.distance_km != null && (
-								<div className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${
-									provider.distance_km > 100
-										? "text-amber-300 bg-amber-500/10 border-amber-500/20"
-										: "text-violet-300 bg-violet-500/10 border-violet-500/20"
-								}`}>
-									<MapPin size={10} className={provider.distance_km > 100 ? "text-amber-400" : "text-violet-400"} />
-									<span>{Number(provider.distance_km).toFixed(1)} km</span>
-									{provider.distance_km > 100 && (
-										<span className="text-[10px] opacity-75">(long distance)</span>
-									)}
-								</div>
-							)}
-						</div>
-
-						<div className="flex items-center justify-between">
-							<div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-200 text-sm">
-								<span className="font-bold">₹{provider.price}</span>
-								<span className="text-xs opacity-60 font-normal">
-									/{" "}
-									{UNIT_LABELS[provider.price_unit] ||
-										provider.price_unit ||
-										"Fixed Rate"}
-								</span>
-							</div>
-						</div>
+						{provider.bio && <p className={`mt-2 text-[15px] text-ink-2 ${isExpanded ? "" : "line-clamp-2"}`}>{provider.bio}</p>}
 					</div>
 				</div>
 
-				<p className="mt-4 text-xs text-violet-300">{provider.availability_status === "available" ? "Available for your selected date" : "Check availability for your service date"}</p>
-				<p className="text-md text-gray-400 mt-6 leading-relaxed line-clamp-2">
-					{provider.bio ||
-						"Experienced professional dedicated to delivering high-quality service tailored to your specific needs."}
-				</p>
+				<div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 sm:w-52 sm:flex-col sm:items-stretch sm:justify-center sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+					<p className="leading-tight sm:text-right">
+						<span className="text-2xl font-bold tracking-tight text-ink">{formatINR(provider.price)}</span>{" "}
+						<span className="text-sm text-ink-2">{unitSuffix(provider.price_unit)}</span>
+						{isLowest && <span className="block text-sm font-semibold text-leaf">Lowest in this list</span>}
+					</p>
+					<div className="flex gap-2 sm:flex-col-reverse sm:gap-1">
+						<Button variant="quiet" size="sm" aria-expanded={showing === "reviews"} aria-controls={panelId} onClick={handleOpenReviews}>{showing === "reviews" ? "Hide reviews" : "Reviews"}</Button>
+						<Button size="sm" variant={showing === "schedule" ? "secondary" : "primary"} aria-expanded={showing === "schedule"} aria-controls={panelId} onClick={handleOpenSchedule}>{showing === "schedule" ? "Hide times" : "Check Availability"}</Button>
+					</div>
+				</div>
 			</div>
 
-			<div className="bg-black/20 border-t border-white/5 transition-all duration-500 ease-in-out">
-				<div className="p-4 flex gap-2">
-					<button
-						onClick={handleOpenSchedule}
-						disabled={loadingSlots}
-						className={`flex-1 py-3 rounded-xl font-semibold text-sm transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer ${
-							isExpanded && activeTab === "schedule"
-								? "bg-white/10 text-violet-200 border border-white/20"
-								: "bg-violet-500/20 text-violet-200 border border-violet-500/30 hover:bg-violet-500/30"
-						}`}
-					>
-
-						{loadingSlots ? (
-							<>
-								<div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-								<span>Loading...</span>
-							</>
-						) : isExpanded && activeTab === "schedule" ? (
-							"Close Schedule"
-						) : (
-							"Check Availability"
-						)}
-					</button>
-
-					<button
-						onClick={handleOpenReviews}
-						className={`px-4 py-3 rounded-xl font-semibold text-sm transition-all duration-300 flex items-center gap-1.5 cursor-pointer ${
-							isExpanded && activeTab === "reviews"
-								? "bg-amber-500/30 text-amber-200 border border-amber-500/40"
-								: "bg-white/5 text-gray-300 border border-white/10 hover:bg-white/10"
-						}`}
-					>
-						<Star size={14} className="text-yellow-400" />
-						<span>
-							{isExpanded && activeTab === "reviews"
-								? "Close Reviews"
-								: "Reviews"}
-						</span>
-					</button>
-				</div>
-
-				<div
-					className={`overflow-hidden transition-all duration-500 ease-in-out ${
-						isExpanded ? "max-h-[460px] opacity-100" : "max-h-0 opacity-0"
-					}`}
-				>
-					{/* TAB: SCHEDULE */}
+			{isExpanded && (
+				<div id={panelId} className="border-t border-line p-4 sm:p-5">
 					{activeTab === "schedule" && (
-						<div className="px-6 pb-6">
-							{slotsError && <p role="alert" className="px-6 py-3 text-sm text-amber-300">{slotsError}</p>}
-							{!loadingSlots && !slotsError && validDates.length === 0 && (
-								<div className="text-center py-8 bg-white/5 rounded-2xl border border-dashed border-white/10">
-									<Calendar className="w-10 h-10 text-violet-300/20 mx-auto mb-3" />
-									<p className="text-gray-400 text-sm">
-										No upcoming slots available.
-									</p>
-								</div>
-							)}
-
-							{validDates.length > 0 && (
-								<div className="space-y-4">
-									<div>
-										<h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-											Select Date
-										</h4>
-										<div
-											ref={dateScrollRef}
-											className="flex gap-2 overflow-x-auto pb-4 snap-x -mx-2 px-2 custom-scrollbar-x momentum-scroll"
-										>
-											{validDates.map((dateStr) => {
-												const isSelected = selectedDateStr === dateStr;
-												const [yr, mo, dy] = dateStr.split("-").map(Number);
-												const dObj = new Date(yr, mo - 1, dy);
-												return (
-													<button
-														key={dateStr}
-														onClick={() => setSelectedDateStr(dateStr)}
-														className={`flex-shrink-0 snap-start px-4 py-2.5 rounded-xl border text-md font-medium transition-all duration-200 min-w-[80px] cursor-pointer ${
-															isSelected
-																? "bg-violet-600 border-violet-500 text-white shadow-lg shadow-violet-900/40"
-																: "bg-[#1a103f] border-white/10 text-gray-400 hover:border-violet-500/50 hover:text-white"
-														}`}
-													>
-														<div className="text-xs opacity-70">
-															{dObj.toLocaleString("en-US", {
-																weekday: "short",
-															})}
-														</div>
-														<div className="font-bold">{dObj.getDate()}</div>
-													</button>
-												);
-											})}
-										</div>
-									</div>
-
-									{selectedDateStr && processedData[selectedDateStr] && (
-										<div className="animate-fade-in">
-											<div className="flex items-center justify-between mb-3">
-												<h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-													Select Time
-												</h4>
-												<span className="text-[10px] bg-white/10 px-2 py-0.5 rounded text-gray-300 flex items-center gap-1">
-													<Clock size={10} />{" "}
-													{processedData[selectedDateStr].length} slots
-												</span>
-											</div>
-
-											<div className="grid grid-cols-3 gap-2 max-h-32 overflow-y-auto pr-1 custom-scrollbar-y">
-												{processedData[selectedDateStr].map((slot, idx) => {
-													const isSelected = selectedTime?.start === slot.start;
-													return (
-														<button
-															key={`${slot.start}-${idx}`}
-															onClick={() => setSelectedTime(slot)}
-															className={`text-xs py-2 rounded-lg transition-all duration-200 border cursor-pointer ${
-																isSelected
-																	? "bg-white text-violet-900 font-bold border-white shadow-md scale-95"
-																	: "bg-white/5 border-transparent text-gray-300 hover:bg-white/10 hover:border-white/20"
-															}`}
-														>
-															{formatTime(slot.start)} - {formatTime(slot.end)}
-														</button>
-													);
-												})}
-											</div>
-										</div>
-									)}
-
-									<div className="flex justify-center mt-4">
-										<button
-											disabled={!selectedTime}
-											onClick={() =>
-												navigate(`/book/${provider.custom_id}?service_id=${encodeURIComponent(provider.service_id)}&radius=${searchRadius}`, {
-													state: {
-														provider: {
-															...provider,
-															service_id: provider.service_id,
-														},
-														serviceName: provider.service || service.name,
-														serviceLocation: serviceLocation(userCoords || {}),
-														searchRadius,
-														preloadedAvailability: availability,
-														selectedDateStr,
-														selectedSlot: {
-															date: selectedDateStr,
-															start_time:
-																selectedTime?.start_time || selectedTime?.start,
-															end_time:
-																selectedTime?.end_time || selectedTime?.end,
-															start:
-																selectedTime?.start_time || selectedTime?.start,
-															end: selectedTime?.end_time || selectedTime?.end,
-														},
-													},
-												})
-											}
-											className={`inline-flex items-center justify-center gap-2 w-full btn-xl btn-purple btn-border-dark px-7 py-3 rounded-lg group/btn transition-all cursor-pointer ${
-												selectedTime
-													? "opacity-100 hover:scale-[1.02]"
-													: "opacity-40 cursor-not-allowed pointer-events-none"
-											}`}
-										>
-											<span>Continue to Booking</span>
+						loadingSlots ? (
+							<div role="status" aria-label="Loading times" className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-24" /></div>
+						) : slotsError ? (
+							<p role="alert" className="rounded-xl bg-lamp-tint px-4 py-3 text-lamp-ink">{slotsError}</p>
+						) : validDates.length === 0 ? (
+							<p className="text-ink-2">{provider.name} has no open times in the next two weeks.</p>
+						) : (
+							<>
+								<div role="group" aria-label="Day" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 pt-0.5 sm:-mx-5 sm:px-5">
+									{validDates.map((date) => (
+										<button key={date} type="button" aria-pressed={selectedDateStr === date} onClick={() => setSelectedDateStr(date)}
+											className={`min-h-14 min-w-[4.5rem] shrink-0 rounded-xl border px-3 text-center leading-tight transition-colors ${selectedDateStr === date ? "border-genie bg-genie text-white" : "border-line-2 text-ink hover:border-genie"}`}>
+											<span className="block text-sm">{formatDay(date, { weekday: "short" })}</span>
+											<span className="block font-bold">{formatDay(date, { day: "numeric", month: "short" })}</span>
 										</button>
-									</div>
+									))}
 								</div>
-							)}
-						</div>
-					)}
-
-					{/* TAB: REVIEWS */}
-					{activeTab === "reviews" && (
-						<div className="px-6 pb-6 space-y-4">
-							{loadingReviews ? (
-								<div className="text-center py-8">
-									<div className="w-5 h-5 border-2 border-violet-400 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-									<p className="text-xs text-gray-400">Loading reviews...</p>
-								</div>
-							) : (
-								<>
-									{/* Rating Overview */}
-									<div className="flex items-center justify-between p-3.5 bg-white/5 rounded-2xl border border-white/10">
-										<div className="flex items-center gap-3">
-											<div className="text-3xl font-bold text-white">
-												{reviewsData?.average_rating
-													? Number(reviewsData.average_rating).toFixed(1)
-													: provider.rating ?? "Not rated"}
-											</div>
-											<div>
-												<div className="flex items-center gap-0.5">
-													{[1, 2, 3, 4, 5].map((s) => (
-														<Star
-															key={s}
-															size={13}
-															className={
-																s <=
-																Math.round(
-																	reviewsData?.average_rating ||
-																		provider.rating ||
-																		5,
-																)
-																	? "text-yellow-400 fill-yellow-400"
-																	: "text-gray-600"
-															}
-														/>
+								<div className="mt-4 space-y-4">
+									{PERIODS.map(([label, inPeriod]) => {
+										const slots = (processedData[selectedDateStr] || []).filter((slot) => inPeriod(Number(slot.start.slice(0, 2))));
+										return slots.length > 0 && (
+											<div key={label}>
+												<h4 className="text-sm font-semibold text-ink-2">{label}</h4>
+												<div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6">
+													{slots.map((slot) => (
+														<button key={slot.start} type="button" aria-pressed={selectedTime?.start === slot.start} aria-label={`${formatTime(slot.start)} - ${formatTime(slot.end)}`} onClick={() => setSelectedTime(slot)}
+															className={`min-h-11 rounded-lg border text-[15px] font-semibold transition-colors ${selectedTime?.start === slot.start ? "border-genie bg-genie text-white" : "border-line-2 text-ink hover:border-genie hover:text-genie-deep"}`}>
+															{formatTime(slot.start)}
+														</button>
 													))}
 												</div>
-												<span className="text-[11px] text-gray-400">
-													Based on {reviewsData?.total_reviews || 0} reviews
-												</span>
 											</div>
-										</div>
+										);
+									})}
+								</div>
+								<div className="mt-5 flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+									<p className="text-ink-2">{selectedTime ? <>{relativeDay(selectedDateStr)}, {formatTime(selectedTime.start)} to {formatTime(selectedTime.end)}</> : "Pick a start time to continue."}</p>
+									<Button disabled={!selectedTime} onClick={book}>Continue to Booking</Button>
+								</div>
+							</>
+						)
+					)}
 
-										<button
-											onClick={() => setShowReviewModal(true)}
-											className="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs transition-all shadow-md cursor-pointer"
-										>
-											Rate Expert
-										</button>
-									</div>
-
-									{/* Reviews List */}
-									<div className="max-h-48 overflow-y-auto space-y-2.5 pr-1 custom-scrollbar-y">
-										{reviewsData?.reviews && reviewsData.reviews.length > 0 ? (
-											reviewsData.reviews.map((rev) => (
-												<div
-													key={rev.id}
-													className="p-3 bg-black/20 rounded-xl border border-white/5 text-xs space-y-1.5"
-												>
-													<div className="flex items-center justify-between">
-														<div className="flex items-center gap-2">
-															<span className="font-bold text-white">
-																{rev.customer?.name || "Customer"}
-															</span>
-															<div className="flex items-center gap-0.5">
-																{[...Array(rev.rating || 5)].map((_, i) => (
-																	<Star
-																		key={i}
-																		size={10}
-																		className="text-yellow-400 fill-yellow-400"
-																	/>
-																))}
-															</div>
-														</div>
-														<span className="text-[10px] text-gray-500">
-															{new Date(rev.created_at).toLocaleDateString(
-																"en-US",
-																{
-																	month: "short",
-																	day: "numeric",
-																},
-															)}
-														</span>
-													</div>
-
-													{rev.comment && (
-														<p className="text-gray-300 text-xs leading-relaxed">
-															"{rev.comment}"
-														</p>
-													)}
-
-													{rev.tags && rev.tags.length > 0 && (
-														<div className="flex flex-wrap gap-1 pt-0.5">
-															{rev.tags.map((t, idx) => (
-																<span
-																	key={idx}
-																	className="text-[9px] bg-violet-500/15 text-violet-300 px-1.5 py-0.5 rounded-md border border-violet-500/20"
-																>
-																	{t}
-																</span>
-															))}
-														</div>
-													)}
-												</div>
-											))
-										) : (
-											<div className="text-center py-6 text-xs text-gray-400">
-												No reviews yet. Be the first to review {provider.name}!
+					{activeTab === "reviews" && (
+						loadingReviews ? (
+							<div role="status" aria-label="Loading reviews"><Skeleton className="h-24" /></div>
+						) : !reviewsData ? (
+							<ErrorState title="Reviews didn't load" onRetry={loadReviews} />
+						) : reviews.length === 0 ? (
+							<p className="text-ink-2">No reviews yet. Only customers who've completed a booking can leave one.</p>
+						) : (
+							<>
+								<p className="text-ink-2"><span className="font-bold text-ink">{Number(reviewsData.average_rating).toFixed(1)}</span> average from {reviewsData.total_reviews} completed {reviewsData.total_reviews === 1 ? "booking" : "bookings"}</p>
+								<ul className="mt-3 max-h-96 divide-y divide-line overflow-y-auto">
+									{reviews.map((review) => (
+										<li key={review.id} className="py-3.5">
+											<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px]">
+												<Rating value={review.rating} />
+												<span className="font-semibold text-ink">{review.customer?.name || "Customer"}</span>
+												<span className="text-sm text-ink-3">{review.service_name && `${review.service_name}, `}{new Date(review.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>
 											</div>
-										)}
-									</div>
-								</>
-							)}
-						</div>
+											{review.comment && <p className="mt-1.5 text-ink-2">{review.comment}</p>}
+											{review.tags?.length > 0 && <p className="mt-1 text-sm text-ink-3">{review.tags.join(", ")}</p>}
+										</li>
+									))}
+								</ul>
+							</>
+						)
 					)}
 				</div>
-			</div>
-
-			<ReviewModal
-				isOpen={showReviewModal}
-				onClose={() => setShowReviewModal(false)}
-				providerId={provider.user_id || provider.id}
-				providerName={provider.name}
-				onReviewSubmitted={(newReview) => {
-					loadReviews();
-				}}
-			/>
-		</div>
+			)}
+		</li>
 	);
 };
-
-const ServiceDetailsSkeleton = () => (
-	<section className="bg-[#191034] min-h-screen pb-20">
-		<div className="relative">
-			<div className="w-full h-80 bg-gray-800 opacity-30"></div>
-			<div className="absolute inset-0 flex flex-col justify-center items-center text-center p-4">
-				<div className="h-12 w-3/5 bg-gray-700 rounded-md animate-pulse"></div>
-				<div className="h-4 w-4/5 mt-4 bg-gray-700 rounded-md animate-pulse"></div>
-			</div>
-		</div>
-		<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-16">
-			<div className="h-8 w-1/3 bg-gray-700 rounded-md mb-6 animate-pulse"></div>
-			<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-				{[...Array(3)].map((_, i) => (
-					<SkeletonCard key={i} />
-				))}
-			</div>
-		</div>
-	</section>
-);
-
-const SkeletonCard = () => (
-	<div className="bg-[#22194A] rounded-xl shadow-lg border border-violet-900/50 p-6 animate-pulse">
-		<div className="flex items-start gap-4">
-			<div className="w-20 h-20 rounded-full bg-gray-700 flex-shrink-0"></div>
-			<div className="flex-1 space-y-2">
-				<div className="h-6 w-3/4 bg-gray-700 rounded-md"></div>
-				<div className="h-4 w-full bg-gray-700 rounded-md"></div>
-				<div className="h-4 w-1/2 bg-gray-700 rounded-md"></div>
-			</div>
-		</div>
-		<div className="mt-6 h-10 w-full bg-gray-700 rounded-md"></div>
-		<div className="mt-4 h-12 w-full bg-gray-700 rounded-md"></div>
-	</div>
-);
 
 export default ServiceDetails;

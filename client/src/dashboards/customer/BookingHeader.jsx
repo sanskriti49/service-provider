@@ -2,7 +2,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import Logo from "../../ui/Logo";
 
 const ring =
-	"focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300";
+	"focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie";
 
 const jump = (ref) => {
 	const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -23,19 +23,19 @@ export default function BookingHeader({ steps, onBack }) {
 	);
 
 	return (
-		<header className="sticky top-0 z-40 bg-[#0d0b12]/90 backdrop-blur-md border-b border-white/[0.06]">
-			<div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center gap-2 sm:gap-4">
+		<header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 sm:px-5">
+			<div className="max-w-6xl pointer-events-auto mx-auto px-4 sm:px-5 h-15 rounded-full island flex items-center gap-2 sm:gap-4">
 				<button
 					type="button"
 					onClick={onBack}
 					aria-label="Go back"
-					className={`inline-flex items-center gap-1.5 p-2 -ml-2 rounded-md text-sm text-stone-300 hover:text-white hover:bg-white/[0.06] transition-colors ${ring}`}
+					className={`inline-flex items-center gap-1.5 h-11 px-3 -ml-1.5 rounded-full text-[15px] font-semibold text-ink-2 hover:text-ink hover:bg-mist transition-colors ${ring}`}
 				>
 					<ArrowLeft size={18} />
 					<span className="hidden sm:inline">Back</span>
 				</button>
 
-				<Logo to="/" size="md" theme="dark" />
+				<div className="hidden sm:block"><Logo to="/" size="md" theme="light" /></div>
 
 				<nav aria-label="Booking progress" className="ml-auto">
 					<ol className="flex items-center">
@@ -48,8 +48,8 @@ export default function BookingHeader({ steps, onBack }) {
 											aria-hidden
 											className={`mx-2 sm:mx-3 h-px w-3 sm:w-8 ${
 												steps[i - 1].done
-													? "bg-violet-300/60"
-													: "bg-white/[0.12]"
+													? "bg-genie"
+													: "bg-line-2"
 											}`}
 										/>
 									)}
@@ -61,22 +61,22 @@ export default function BookingHeader({ steps, onBack }) {
 										className={`group flex items-center gap-2 rounded-md py-1.5 ${ring}`}
 									>
 										<span
-											className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[11px] font-semibold ${
+											className={`w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-xs font-semibold ${
 												s.done
-													? "bg-violet-300 text-[#0d0b12]"
+													? "bg-leaf text-white"
 													: isCurrent
-														? "border border-white text-white"
-														: "border border-white/[0.16] text-stone-500"
+														? "bg-genie text-white"
+														: "border border-line-2 text-ink-3"
 											}`}
 										>
 											{s.done ? <Check size={11} strokeWidth={3} /> : i + 1}
 										</span>
 										{/* On phones only the current step keeps its label */}
 										<span
-											className={`text-sm transition-colors group-hover:text-white ${
+											className={`text-sm transition-colors group-hover:text-ink ${
 												isCurrent
-													? "text-white font-medium underline decoration-amber-200 decoration-2 underline-offset-[6px]"
-													: `hidden sm:inline ${s.done ? "text-stone-300" : "text-stone-500"}`
+													? "text-ink font-semibold"
+													: `hidden sm:inline ${s.done ? "text-ink-2" : "text-ink-3"}`
 											}`}
 										>
 											{s.label}

@@ -1,27 +1,21 @@
-import React, { useState } from "react";
-import { Star, X, Sparkles, Check } from "lucide-react";
-import { FadeLoader } from "react-spinners";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { Star, X } from "lucide-react";
+import { Button } from "./kit";
 import { toast } from "sonner";
 import useModal from "../hooks/useModal";
 
 import { API_URL } from "../config";
 import { apiCache } from "../utils/apiCache";
 const RATING_LABELS = {
-	5: "Outstanding Experience! 🌟",
-	4: "Very Good & Professional 👍",
-	3: "Average Service 😐",
-	2: "Below Expectations 👎",
-	1: "Poor Experience ⚠️",
+	5: "Excellent",
+	4: "Good",
+	3: "Okay",
+	2: "Below expectations",
+	1: "Poor",
 };
 
-const SUGGESTED_TAGS = [
-	"⚡ Punctual & On-Time",
-	"🌟 Highly Skilled",
-	"🧹 Clean & Tidy Work",
-	"💬 Great Communication",
-	"💰 Fair & Transparent",
-	"🛡️ Safe & Verified",
-];
+const SUGGESTED_TAGS = ["On time", "Skilled", "Tidy work", "Clear communication", "Fair price", "Polite"];
 
 export default function ReviewModal({
 	isOpen,
@@ -31,7 +25,7 @@ export default function ReviewModal({
 	bookingId,
 	onReviewSubmitted,
 }) {
-	const [rating, setRating] = useState(5);
+	const [rating, setRating] = useState(0);
 	const [hoverRating, setHoverRating] = useState(0);
 	const [comment, setComment] = useState("");
 	const [selectedTags, setSelectedTags] = useState([]);
@@ -60,6 +54,11 @@ export default function ReviewModal({
 			return;
 		}
 
+		if (!rating) {
+			toast.error("Choose a star rating first");
+			return;
+		}
+
 		setIsSubmitting(true);
 		try {
 			const res = await fetch(`${API_URL}/api/reviews`, {
@@ -84,7 +83,7 @@ export default function ReviewModal({
 
 			apiCache.deletePrefix("providers_");
 			apiCache.deletePrefix("reviews_");
-			toast.success("Thank you for your review!");
+			toast.success("Review posted");
 			if (onReviewSubmitted) onReviewSubmitted(data.review);
 			onClose();
 		} catch (err) {
@@ -97,123 +96,40 @@ export default function ReviewModal({
 
 	const activeRating = hoverRating || rating;
 
-	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-			<div className="relative w-full max-w-lg bg-[#1e153f] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl text-white overflow-hidden">
-				<div className="absolute top-0 right-0 w-48 h-48 bg-violet-600/20 rounded-full blur-3xl pointer-events-none" />
-
-				<button
-					onClick={onClose}
-					className="absolute top-5 right-5 p-2 rounded-full text-gray-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
-				>
-					<X size={18} />
-				</button>
-
-				<div className="text-center space-y-2 mb-6">
-					<div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-xs font-semibold">
-						<Sparkles size={12} className="text-yellow-400" />
-						<span>Verified Customer Feedback</span>
-					</div>
-					<h3 className="text-2xl font-bold bricolage-grotesque">
-						Rate Your Experience
-					</h3>
-					<p className="text-sm text-gray-400">
-						How was your service with <span className="text-violet-300 font-semibold">{providerName || "your expert"}</span>?
-					</p>
+	return createPortal(
+		<div className="fixed inset-0 z-[210] flex items-end justify-center bg-ink/35 backdrop-blur-[6px] sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="review-title">
+			<form onSubmit={handleSubmit} className="max-h-[92dvh] w-full max-w-lg space-y-6 overflow-y-auto rounded-t-[2rem] glass-strong p-6 sm:rounded-[2rem] sm:p-8">
+				<div className="flex items-start justify-between gap-4">
+					<h2 id="review-title" className="text-2xl text-ink font-display">How was the job with {providerName || "your provider"}?</h2>
+					<button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-2 hover:bg-mist hover:text-ink"><X size={20} /></button>
 				</div>
-
-				<form onSubmit={handleSubmit} className="space-y-5">
-					<div className="flex flex-col items-center gap-2">
-						<div className="flex items-center gap-2">
-							{[1, 2, 3, 4, 5].map((star) => (
-								<button
-									key={star}
-									type="button"
-									onClick={() => setRating(star)}
-									onMouseEnter={() => setHoverRating(star)}
-									onMouseLeave={() => setHoverRating(0)}
-									className="p-1.5 transition-transform hover:scale-125 cursor-pointer focus:outline-none"
-								>
-									<Star
-										size={32}
-										className={`${
-											star <= activeRating
-												? "text-yellow-400 fill-yellow-400 drop-shadow-[0_0_8px_rgba(250,204,21,0.5)]"
-												: "text-gray-600"
-										} transition-colors duration-150`}
-									/>
-								</button>
-							))}
-						</div>
-						<span className="text-xs font-semibold text-violet-300 h-5">
-							{RATING_LABELS[activeRating]}
-						</span>
+				<div>
+					<div className="-ml-2 flex" role="group" aria-label="Star rating">
+						{[1, 2, 3, 4, 5].map((star) => (
+							<button key={star} type="button" aria-label={`${star} ${star === 1 ? "star" : "stars"}`} aria-pressed={rating === star}
+								onClick={() => setRating(star)} onMouseEnter={() => setHoverRating(star)} onMouseLeave={() => setHoverRating(0)} className="rounded-lg p-2">
+								<Star size={34} aria-hidden="true" className={star <= activeRating ? "fill-lamp text-lamp" : "text-line-2"} />
+							</button>
+						))}
 					</div>
-
-					<div>
-						<label className="text-xs font-semibold text-gray-400 uppercase tracking-wider block mb-2">
-							What went well?
-						</label>
-						<div className="flex flex-wrap gap-2">
-							{SUGGESTED_TAGS.map((tag) => {
-								const isSelected = selectedTags.includes(tag);
-								return (
-									<button
-										key={tag}
-										type="button"
-										onClick={() => toggleTag(tag)}
-										className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all cursor-pointer flex items-center gap-1.5 ${
-											isSelected
-												? "bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-900/30"
-												: "bg-white/5 border-white/10 text-gray-400 hover:border-violet-500/40 hover:text-white"
-										}`}
-									>
-										{isSelected && <Check size={12} />}
-										<span>{tag}</span>
-									</button>
-								);
-							})}
-						</div>
+					<p className="min-h-6 font-semibold text-ink-2">{RATING_LABELS[activeRating]}</p>
+				</div>
+				<div>
+					<p className="font-semibold text-ink">What stood out?</p>
+					<div className="mt-2 flex flex-wrap gap-2">
+						{SUGGESTED_TAGS.map((tag) => (
+							<button key={tag} type="button" aria-pressed={selectedTags.includes(tag)} onClick={() => toggleTag(tag)}
+								className={`min-h-10 rounded-full border px-4 text-[15px] font-semibold ${selectedTags.includes(tag) ? "border-genie bg-genie text-white" : "border-line-2 text-ink-2 hover:border-genie hover:text-genie-deep"}`}>{tag}</button>
+						))}
 					</div>
-
-					<div>
-						<label className="text-xs font-semibold text-gray-400 uppercase tracking-wider block mb-2">
-							Write your review
-						</label>
-						<textarea
-							value={comment}
-							onChange={(e) => setComment(e.target.value)}
-							rows={3}
-							placeholder="Share specific details about the quality of service, timeliness, and experience..."
-							className="w-full bg-[#140d2d] border border-white/10 rounded-2xl p-3.5 text-sm text-white focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 resize-none"
-						/>
-					</div>
-
-					<div className="flex items-center justify-end gap-3 pt-2">
-						<button
-							type="button"
-							onClick={onClose}
-							className="px-5 py-2.5 rounded-xl text-xs font-semibold text-gray-400 hover:text-white transition-all cursor-pointer"
-						>
-							Cancel
-						</button>
-						<button
-							type="submit"
-							disabled={isSubmitting}
-							className="px-7 py-2.5 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-lg shadow-violet-900/40 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-						>
-							{isSubmitting ? (
-								<span className="inline-flex items-center justify-center w-4 h-4 scale-[0.35] origin-center -mx-1">
-									<FadeLoader color="#ffffff" />
-								</span>
-							) : (
-								<Sparkles size={14} className="text-yellow-300" />
-							)}
-							<span>Submit Review</span>
-						</button>
-					</div>
-				</form>
-			</div>
-		</div>
+				</div>
+				<label className="block font-semibold text-ink">Anything to add? <span className="font-normal text-ink-2">(optional)</span>
+					<textarea value={comment} onChange={(event) => setComment(event.target.value)} rows={3} placeholder="What should the next customer know?"
+						className="mt-2 w-full resize-none rounded-xl border border-line-2 p-3.5 font-normal text-ink placeholder:text-ink-3" />
+				</label>
+				<div className="flex justify-end gap-2"><Button variant="quiet" onClick={onClose}>Not now</Button><Button type="submit" loading={isSubmitting}>Post review</Button></div>
+			</form>
+		</div>,
+		document.body,
 	);
 }

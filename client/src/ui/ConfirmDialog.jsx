@@ -36,22 +36,22 @@ export default function ConfirmDialog({
 	const getIconContainerStyle = () => {
 		switch (variant) {
 			case "danger":
-				return "bg-rose-500/10 text-rose-400 border-rose-500/20";
+				return "bg-rust-tint text-rust border-rust/25";
 			case "warning":
-				return "bg-amber-500/10 text-amber-400 border-amber-500/20";
+				return "bg-lamp-tint text-lamp-ink border-lamp/60";
 			default:
-				return "bg-violet-500/10 text-violet-300 border-violet-500/20";
+				return "bg-genie-tint text-genie border-genie/25";
 		}
 	};
 
 	const getConfirmButtonStyle = () => {
 		switch (variant) {
 			case "danger":
-				return "bg-rose-600 hover:bg-rose-500 text-white shadow-rose-950/40";
+				return "bg-rust hover:bg-rust/90 text-white";
 			case "warning":
-				return "bg-amber-600 hover:bg-amber-500 text-white shadow-amber-950/40";
+				return "bg-lamp text-ink";
 			default:
-				return "bg-violet-600 hover:bg-violet-500 text-white shadow-violet-950/40";
+				return "bg-genie hover:bg-genie-deep text-white";
 		}
 	};
 
@@ -71,7 +71,7 @@ export default function ConfirmDialog({
 						exit={{ opacity: 0 }}
 						transition={{ duration: 0.15 }}
 						onClick={!loading ? onClose : undefined}
-						className="fixed inset-0 bg-black/75 backdrop-blur-xs"
+						className="fixed inset-0 bg-ink/35 backdrop-blur-[6px]"
 					/>
 
 					{/* Dialog Card */}
@@ -80,7 +80,7 @@ export default function ConfirmDialog({
 						animate={{ opacity: 1, scale: 1, y: 0 }}
 						exit={{ opacity: 0, scale: 0.96, y: 8 }}
 						transition={{ duration: 0.15, ease: "easeOut" }}
-						className="relative w-full max-w-[420px] rounded-2xl bg-[#120a22] border border-white/[0.1] shadow-2xl shadow-black/80 overflow-hidden text-slate-100"
+						className="relative w-full max-w-[420px] rounded-[2rem] glass-strong overflow-hidden text-ink"
 					>
 						<div className="p-5 sm:p-6 space-y-4">
 							{/* Header Row */}
@@ -94,7 +94,7 @@ export default function ConfirmDialog({
 									<div>
 										<h3
 											id="confirm-dialog-title"
-											className="text-base font-bold text-white tracking-tight leading-snug"
+											className="text-base font-bold text-ink tracking-tight leading-snug"
 										>
 											{title}
 										</h3>
@@ -105,7 +105,7 @@ export default function ConfirmDialog({
 									type="button"
 									onClick={onClose}
 									disabled={loading}
-									className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-40"
+									className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-mist transition-colors cursor-pointer disabled:opacity-40"
 									aria-label="Close dialog"
 								>
 									<X size={16} />
@@ -113,18 +113,18 @@ export default function ConfirmDialog({
 							</div>
 
 							{/* Description */}
-							<p className="text-xs sm:text-sm text-slate-300 leading-relaxed pl-0.5">
+							<p className="text-xs sm:text-sm text-ink-2 leading-relaxed pl-0.5">
 								{description}
 							</p>
 							{children}
 
 							{/* Actions Row */}
-							<div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/[0.08]">
+							<div className="flex items-center justify-end gap-2.5 pt-3 border-t border-line">
 								<button
 									type="button"
 									onClick={onClose}
 									disabled={loading}
-									className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors cursor-pointer disabled:opacity-40"
+									className="px-3.5 py-2 rounded-lg text-xs font-semibold text-ink-2 hover:text-ink bg-mist hover:bg-mist border border-line transition-colors cursor-pointer disabled:opacity-40"
 								>
 									{cancelText}
 								</button>
@@ -132,10 +132,10 @@ export default function ConfirmDialog({
 									type="button"
 									onClick={onConfirm}
 									disabled={loading}
-									className={`px-4 py-2 rounded-lg text-xs font-semibold shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 min-w-[90px] ${getConfirmButtonStyle()}`}
+									className={`px-4 py-2 rounded-lg text-xs font-semibold shadow-soft transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 min-w-[90px] ${getConfirmButtonStyle()}`}
 								>
 									{loading ? (
-										<div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+										<div className="w-4 h-4 border-2 border-line-2 border-t-white rounded-full animate-spin" />
 									) : (
 										confirmText
 									)}

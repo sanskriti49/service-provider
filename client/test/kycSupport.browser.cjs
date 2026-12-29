@@ -37,7 +37,7 @@ test('support and KYC browser workflows with isolated fixtures', { skip: process
     await page.getByRole('button', { name: /Open a ticket/i }).first().click();
     await page.getByPlaceholder('Your Name').fill('Fixture Guest');
     await page.getByPlaceholder('you@domain.com').fill('guest@example.com');
-    await page.getByPlaceholder('e.g. Need verification review for Aadhaar document').fill('Fixture');
+    await page.getByLabel('Subject', { exact: true }).fill('Fixture');
     await page.getByPlaceholder('Please provide any relevant details (booking IDs, date, explanation of what happened)...').fill('Synthetic question for support');
     await page.getByRole('button', { name: 'Submit Ticket' }).click();
     await page.getByText('Temporary failure').waitFor();

@@ -89,7 +89,7 @@ try {
 		await page.waitForFunction(() => document.querySelector('#service-search-status')?.textContent.trim() === '');
 		assert.equal(await input.inputValue(), 'Plumb');
 		assert.equal(state.calls, 1, 'hero and rail must share one request');
-		const homePreloads = 'link[rel="preload"][href="/images/background.webp"], link[rel="preload"][href="/fonts/P22-Mackinac/P22MackinacPro-Medium.woff2"]';
+		const homePreloads = 'link[rel="preload"][href="/images/background.webp"], link[rel="preload"][href="/images/hero-pattern.webp"]';
 		assert.equal(await page.locator(homePreloads).count(), 2);
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 		await page.screenshot({ path: path.join(output, 'mobile-home.png') });
@@ -179,7 +179,7 @@ try {
 		const mobileNavContext = await context({ reducedMotion: 'reduce' });
 		const mobileNavPage = await mobileNavContext.newPage();
 		await mobileNavPage.goto(origin);
-		for (const [label, id] of [['Contact', 'contact'], ['Become a Provider', 'work-with-us'], ['How It Works', 'how-it-works'], ['Featured on Home', 'services']]) {
+		for (const [label, id] of [['Contact', 'contact'], ['Become a Provider', 'work-with-us'], ['How It Works', 'how-it-works'], ['Popular services', 'services']]) {
 			await mobileNavPage.getByRole('button', { name: 'Toggle Navigation Menu' }).click();
 			await mobileNavPage.getByRole('link', { name: label, exact: true }).filter({ visible: true }).first().click();
 			await atSection(mobileNavPage, id);

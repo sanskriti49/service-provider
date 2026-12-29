@@ -165,7 +165,7 @@ export default function SavedAddressesModal({
 							lat: latitude,
 							lng: longitude,
 						}));
-						toast.success("Current location captured!");
+						toast.success("Location found");
 					}
 				} catch {
 					if(request.current())toast.error("Couldn't verify this location. Please search your address during booking.");
@@ -195,11 +195,11 @@ export default function SavedAddressesModal({
 			let savedItem = null;
 			if (editingId) {
 				const res = await api.put(`/api/account/addresses/${editingId}`, formData);
-				toast.success("Address updated successfully!");
+				toast.success("Address updated");
 				savedItem = res.data?.address;
 			} else {
 				const res = await api.post("/api/account/addresses", formData);
-				toast.success("New address saved!");
+				toast.success("Address saved");
 				savedItem = res.data?.address;
 			}
 			resetForm();
@@ -219,7 +219,7 @@ export default function SavedAddressesModal({
 	const handleSetDefault = async (id) => {
 		try {
 			await api.patch(`/api/account/addresses/${id}/default`);
-			toast.success("Default address updated!");
+			toast.success("Default updated");
 			fetchAddresses();
 		} catch (err) {
 			console.error("Set default error:", err);
@@ -250,7 +250,7 @@ export default function SavedAddressesModal({
 						animate={{ opacity: 1 }}
 						exit={{ opacity: 0 }}
 						onClick={onClose}
-						className="fixed inset-0 bg-[#07050a]/80 backdrop-blur-md"
+						className="fixed inset-0 bg-ink/35 backdrop-blur-[6px]"
 					/>
 
 					{/* Modal Dialog */}
@@ -259,33 +259,26 @@ export default function SavedAddressesModal({
 						animate={{ opacity: 1, scale: 1, y: 0 }}
 						exit={{ opacity: 0, scale: 0.96, y: 14 }}
 						transition={{ duration: 0.25, ease: "easeOut" }}
-						className="relative w-full max-w-xl bg-[#130f1c] border border-white/[0.12] rounded-3xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)] text-stone-200 overflow-hidden z-10 my-8"
+						className="relative w-full max-w-xl glass-strong rounded-[2rem] text-ink overflow-hidden z-10 my-8"
 					>
-						{/* Ambient Glow */}
-						<div
-							aria-hidden
-							className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-amber-400/20 to-transparent blur-3xl pointer-events-none"
-						/>
 
 						{/* Header */}
-						<div className="relative px-6 py-5 border-b border-white/[0.08] flex items-center justify-between">
+						<div className="relative px-6 py-5 border-b border-line flex items-center justify-between">
 							<div className="flex items-center gap-3">
-								<span className="w-10 h-10 rounded-xl bg-amber-400/10 text-amber-300 flex items-center justify-center border border-amber-400/20">
-									<MapPin size={18} />
-								</span>
 								<div>
-									<h2 className="font-mackinac text-xl font-bold text-white tracking-tight">
-										Saved Addresses
+									<h2 className="font-display text-2xl text-ink">
+										Saved addresses
 									</h2>
-									<p className="text-xs text-stone-400">
-										Manage delivery and service locations
+									<p className="text-[15px] text-ink-2">
+										Pick one of these when you book.
 									</p>
 								</div>
 							</div>
 							<button
 								type="button"
 								onClick={onClose}
-								className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+								aria-label="Close"
+								className="w-11 h-11 rounded-full flex items-center justify-center text-ink-2 hover:text-ink hover:bg-mist transition-colors"
 							>
 								<X size={18} />
 							</button>
@@ -301,13 +294,13 @@ export default function SavedAddressesModal({
 										resetForm();
 										setShowForm(true);
 									}}
-									className="w-full py-3.5 px-4 rounded-xl border border-dashed border-white/[0.18] bg-white/[0.02] hover:bg-white/[0.05] hover:border-violet-400/50 text-stone-200 text-sm font-medium flex items-center justify-center gap-2 transition-all group"
+									className="w-full py-3.5 px-4 rounded-xl border border-dashed border-line-2 bg-sheet hover:bg-mist hover:border-genie/50 text-ink text-sm font-medium flex items-center justify-center gap-2 transition-all group"
 								>
 									<Plus
 										size={16}
-										className="text-violet-400 group-hover:scale-110 transition-transform"
+										className="text-genie group-hover:scale-110 transition-transform"
 									/>
-									<span>Add New Address</span>
+									<span>Add an address</span>
 								</button>
 							)}
 
@@ -319,16 +312,16 @@ export default function SavedAddressesModal({
 										animate={{ opacity: 1, height: "auto" }}
 										exit={{ opacity: 0, height: 0 }}
 										onSubmit={handleSubmit}
-										className="rounded-2xl border border-violet-400/30 bg-violet-500/[0.04] p-5 space-y-4"
+										className="rounded-2xl border border-genie/25 bg-genie-tint p-5 space-y-4"
 									>
-										<div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-											<span className="text-sm font-semibold text-white">
+										<div className="flex items-center justify-between pb-2 border-b border-line">
+											<span className="text-sm font-semibold text-ink">
 												{editingId ? "Edit Address" : "New Address Details"}
 											</span>
 											<button
 												type="button"
 												onClick={() => setShowForm(false)}
-												className="text-xs text-stone-400 hover:text-white"
+												className="text-[15px] text-ink-2 hover:text-ink"
 											>
 												Cancel
 											</button>
@@ -336,9 +329,9 @@ export default function SavedAddressesModal({
 
 										{/* Label selector */}
 										<div>
-											<label className="block text-xs font-medium text-stone-400 mb-1.5">
-												Address Tag
-											</label>
+											<p className="block font-semibold text-ink mb-1.5">
+												Label
+											</p>
 											<div className="grid grid-cols-3 gap-2">
 												{LABELS.map(({ id, label, icon: Icon }) => {
 													const active = formData.label === id;
@@ -349,10 +342,10 @@ export default function SavedAddressesModal({
 															onClick={() =>
 																setFormData((prev) => ({ ...prev, label: id }))
 															}
-															className={`h-9 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-2 transition-all ${
+															className={`h-9 px-3 rounded-lg border text-[15px] font-medium flex items-center justify-center gap-2 transition-all ${
 																active
-																	? "border-amber-400/60 bg-amber-400/15 text-amber-200 shadow-[0_0_15px_rgba(251,191,36,0.15)]"
-																	: "border-white/[0.08] bg-white/[0.03] text-stone-400 hover:bg-white/[0.06] hover:text-stone-200"
+																	? "border-lamp/60 bg-lamp-tint text-lamp-ink"
+																	: "border-line bg-sheet text-ink-2 hover:bg-mist hover:text-ink"
 															}`}
 														>
 															<Icon size={14} />
@@ -369,12 +362,12 @@ export default function SavedAddressesModal({
 												type="button"
 												onClick={handleUseCurrentLocation}
 												disabled={locating}
-												className="w-full h-9 rounded-lg border border-white/[0.12] bg-white/[0.03] hover:bg-white/[0.06] text-xs font-medium text-stone-300 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+												className="w-full h-9 rounded-lg border border-line-2 bg-sheet hover:bg-mist text-[15px] font-medium text-ink-2 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
 											>
 												{locating ? (
-													<Loader2 size={13} className="animate-spin text-amber-300" />
+													<Loader2 size={13} className="animate-spin text-lamp-ink" />
 												) : (
-													<Navigation size={13} className="text-amber-300" />
+													<Navigation size={13} className="text-lamp-ink" />
 												)}
 												<span>
 													{locating
@@ -386,26 +379,26 @@ export default function SavedAddressesModal({
 
 										{/* Full Address */}
 										<div>
-											<label className="block text-xs font-medium text-stone-400 mb-1">
-												Complete Address (House/Flat No, Building, Street) *
+											<label htmlFor="ad-1" className="block font-semibold text-ink mb-1">
+												Full address
 											</label>
-											<textarea
+											<textarea id="ad-1"
 												rows={2}
 												required
 												value={formData.full_address}
 												onChange={(e)=>changeAddressField("full_address",e.target.value)}
 												placeholder="e.g. Flat 301, Silver Oak Apartments, 12th Main Road, Indiranagar"
-												className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.12] text-white text-sm placeholder:text-stone-600 focus:outline-none focus:border-violet-400 transition-colors"
+												className="w-full px-3.5 py-2.5 rounded-xl bg-sheet border border-line-2 text-ink min-h-12 placeholder:text-ink-3 focus:outline-none focus:border-genie/25 transition-colors"
 											/>
 										</div>
 
 										{/* Landmark & Pincode Grid */}
 										<div className="grid grid-cols-2 gap-3">
 											<div>
-												<label className="block text-xs font-medium text-stone-400 mb-1">
-													Landmark (Optional)
+												<label htmlFor="ad-2" className="block font-semibold text-ink mb-1">
+													Landmark (optional)
 												</label>
-												<input
+												<input id="ad-2"
 													type="text"
 													value={formData.landmark}
 													onChange={(e) =>
@@ -415,20 +408,20 @@ export default function SavedAddressesModal({
 														}))
 													}
 													placeholder="e.g. Near Metro Station"
-													className="w-full px-3.5 py-2 rounded-xl bg-black/40 border border-white/[0.12] text-white text-sm placeholder:text-stone-600 focus:outline-none focus:border-violet-400"
+													className="w-full px-3.5 py-2 rounded-xl bg-sheet border border-line-2 text-ink min-h-12 placeholder:text-ink-3 focus:outline-none focus:border-genie/25"
 												/>
 											</div>
 											<div>
-												<label className="block text-xs font-medium text-stone-400 mb-1">
-													PIN Code
+												<label htmlFor="ad-3" className="block font-semibold text-ink mb-1">
+													PIN code
 												</label>
-												<input
+												<input id="ad-3"
 													type="text"
 													maxLength={6}
 													value={formData.postal_code}
 													onChange={(e)=>changeAddressField("postal_code",e.target.value)}
 													placeholder="e.g. 560038"
-													className="w-full px-3.5 py-2 rounded-xl bg-black/40 border border-white/[0.12] text-white text-sm placeholder:text-stone-600 focus:outline-none focus:border-violet-400"
+													className="w-full px-3.5 py-2 rounded-xl bg-sheet border border-line-2 text-ink min-h-12 placeholder:text-ink-3 focus:outline-none focus:border-genie/25"
 												/>
 											</div>
 										</div>
@@ -436,25 +429,25 @@ export default function SavedAddressesModal({
 										{/* City & State */}
 										<div className="grid grid-cols-2 gap-3">
 											<div>
-												<label className="block text-xs font-medium text-stone-400 mb-1">
+												<label htmlFor="ad-4" className="block font-semibold text-ink mb-1">
 													City
 												</label>
-												<input
+												<input id="ad-4"
 													type="text"
 													value={formData.city}
 													onChange={(e)=>changeAddressField("city",e.target.value)}
-													className="w-full px-3.5 py-2 rounded-xl bg-black/40 border border-white/[0.12] text-white text-sm focus:outline-none focus:border-violet-400"
+													className="w-full px-3.5 py-2 rounded-xl bg-sheet border border-line-2 text-ink min-h-12 focus:outline-none focus:border-genie/25"
 												/>
 											</div>
 											<div>
-												<label className="block text-xs font-medium text-stone-400 mb-1">
+												<label htmlFor="ad-5" className="block font-semibold text-ink mb-1">
 													State
 												</label>
-												<input
+												<input id="ad-5"
 													type="text"
 													value={formData.state}
 													onChange={(e)=>changeAddressField("state",e.target.value)}
-													className="w-full px-3.5 py-2 rounded-xl bg-black/40 border border-white/[0.12] text-white text-sm focus:outline-none focus:border-violet-400"
+													className="w-full px-3.5 py-2 rounded-xl bg-sheet border border-line-2 text-ink min-h-12 focus:outline-none focus:border-genie/25"
 												/>
 											</div>
 										</div>
@@ -470,10 +463,10 @@ export default function SavedAddressesModal({
 														is_default: e.target.checked,
 													}))
 												}
-												className="rounded bg-black/40 border-white/[0.2] text-violet-500 focus:ring-0"
+												className="rounded bg-mist border-line-2 text-genie focus:ring-0"
 											/>
-											<span className="text-xs text-stone-300 select-none">
-												Set as primary default address
+											<span className="text-[15px] text-ink-2 select-none">
+												Make this my default
 											</span>
 										</label>
 
@@ -482,7 +475,7 @@ export default function SavedAddressesModal({
 											<button
 												type="submit"
 												disabled={submitting}
-												className="flex-1 h-10 rounded-xl bg-gradient-to-r from-violet-400 to-fuchsia-400 text-[#0d0b12] text-sm font-semibold flex items-center justify-center gap-2 hover:brightness-110 transition-all disabled:opacity-50"
+												className="flex-1 h-10 rounded-full bg-genie text-white text-sm font-semibold flex items-center justify-center gap-2 hover:bg-genie-deep transition-all disabled:opacity-50"
 											>
 												{submitting ? (
 													<Loader2 size={15} className="animate-spin" />
@@ -494,7 +487,7 @@ export default function SavedAddressesModal({
 											<button
 												type="button"
 												onClick={resetForm}
-												className="h-10 px-4 rounded-xl border border-white/[0.1] text-xs font-medium text-stone-400 hover:text-white"
+												className="h-10 px-4 rounded-xl border border-line text-[15px] font-medium text-ink-2 hover:text-ink"
 											>
 												Cancel
 											</button>
@@ -509,7 +502,7 @@ export default function SavedAddressesModal({
 									{[1, 2].map((i) => (
 										<div
 											key={i}
-											className="h-24 rounded-2xl bg-white/[0.04] border border-white/[0.06] animate-pulse"
+											className="h-24 rounded-2xl bg-mist border border-line animate-pulse"
 										/>
 									))}
 								</div>
@@ -518,15 +511,14 @@ export default function SavedAddressesModal({
 							{/* Empty state */}
 							{!loading && addresses.length === 0 && !showForm && (
 								<div className="py-10 text-center space-y-3">
-									<div className="w-12 h-12 rounded-2xl bg-white/[0.04] text-stone-500 flex items-center justify-center mx-auto border border-white/[0.06]">
+									<div className="w-12 h-12 rounded-2xl bg-mist text-ink-3 flex items-center justify-center mx-auto border border-line">
 										<Compass size={22} />
 									</div>
-									<p className="text-sm font-medium text-white">
+									<p className="text-sm font-medium text-ink">
 										No saved addresses yet
 									</p>
-									<p className="text-xs text-stone-500 max-w-xs mx-auto">
-										Save your home, apartment, or office address to book expert
-										services in a single click.
+									<p className="text-[15px] text-ink-3 max-w-xs mx-auto">
+										Save your home or office so you don't have to type it each time you book.
 									</p>
 								</div>
 							)}
@@ -548,10 +540,10 @@ export default function SavedAddressesModal({
 												key={addr.id}
 												className={`p-4 rounded-2xl border transition-all relative ${
 													isCurrentSelected
-														? "border-amber-400/80 bg-amber-400/[0.08] shadow-[0_0_20px_rgba(251,191,36,0.15)] ring-1 ring-amber-400/30"
+														? "border-lamp/60 bg-lamp-tint ring-1 ring-lamp/30"
 														: addr.is_default
-															? "border-amber-400/40 bg-gradient-to-r from-amber-400/[0.08] to-transparent shadow-[0_4px_20px_rgba(0,0,0,0.3)]"
-															: "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04]"
+															? "border-lamp/60 bg-lamp-tint"
+															: "border-line bg-sheet hover:bg-mist"
 												}`}
 											>
 												<div className="flex items-start justify-between gap-3">
@@ -559,39 +551,39 @@ export default function SavedAddressesModal({
 														<span
 															className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
 																isCurrentSelected || addr.is_default
-																	? "bg-amber-400/20 text-amber-300"
-																	: "bg-white/[0.06] text-stone-400"
+																	? "bg-lamp-tint text-lamp-ink"
+																	: "bg-mist text-ink-2"
 															}`}
 														>
 															<Icon size={16} />
 														</span>
 														<div className="min-w-0">
 															<div className="flex items-center gap-2">
-																<span className="font-semibold text-sm text-white">
+																<span className="font-semibold text-sm text-ink">
 																	{addr.label || "Address"}
 																</span>
 																{addr.is_default && (
-																	<span className="h-5 px-2 rounded-full bg-amber-400/20 border border-amber-400/30 text-[10px] font-semibold text-amber-300 flex items-center gap-1">
-																		<Star size={9} className="fill-amber-300" />
+																	<span className="h-5 px-2 rounded-full bg-lamp-tint border border-lamp/60 text-[15px] font-semibold text-lamp-ink flex items-center gap-1">
+																		<Star size={9} className="fill-lamp" />
 																		Default
 																	</span>
 																)}
 																{isCurrentSelected && (
-																	<span className="h-5 px-2 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300 flex items-center gap-1">
+																	<span className="h-5 px-2 rounded-full bg-leaf-tint border border-leaf/25 text-[15px] font-semibold text-leaf flex items-center gap-1">
 																		<Check size={9} />
 																		Selected
 																	</span>
 																)}
 															</div>
-															<p className="mt-1 text-xs text-stone-300 leading-relaxed break-words">
+															<p className="mt-1 text-[15px] text-ink-2 leading-relaxed break-words">
 																{addr.full_address}
 															</p>
 															{addr.landmark && (
-																<p className="mt-0.5 text-[11px] text-stone-500">
+																<p className="mt-0.5 text-[15px] text-ink-3">
 																	Landmark: {addr.landmark}
 																</p>
 															)}
-															<p className="mt-1 text-[11px] text-stone-500 font-mono">
+															<p className="mt-1 text-[15px] text-ink-3 ">
 																{addr.city}, {addr.state}{" "}
 																{addr.postal_code ? `- ${addr.postal_code}` : ""}
 															</p>
@@ -607,10 +599,10 @@ export default function SavedAddressesModal({
 																	onSelect(addr);
 																	onClose();
 																}}
-																className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+																className={`h-8 px-3 rounded-lg text-[15px] font-semibold flex items-center gap-1.5 transition-all ${
 																	isCurrentSelected
-																		? "bg-amber-400 text-stone-900 shadow-md shadow-amber-400/20"
-																		: "bg-violet-600 hover:bg-violet-500 text-white shadow-sm"
+																		? "bg-lamp text-ink shadow-soft"
+																		: "bg-genie hover:bg-genie-deep text-white shadow-soft"
 																}`}
 															>
 																<Check size={13} />
@@ -622,7 +614,7 @@ export default function SavedAddressesModal({
 																type="button"
 																onClick={() => handleSetDefault(addr.id)}
 																title="Set as Default"
-																className="p-1.5 rounded-lg text-stone-400 hover:text-amber-300 hover:bg-white/[0.06] transition-colors text-xs"
+																className="p-1.5 rounded-lg text-ink-2 hover:text-lamp-ink hover:bg-mist transition-colors text-[15px]"
 															>
 																<Star size={14} />
 															</button>
@@ -631,7 +623,7 @@ export default function SavedAddressesModal({
 															type="button"
 															onClick={() => handleEdit(addr)}
 															title="Edit address"
-															className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+															className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-mist transition-colors"
 														>
 															<Edit2 size={14} />
 														</button>
@@ -639,7 +631,7 @@ export default function SavedAddressesModal({
 															type="button"
 															onClick={() => handleDelete(addr.id)}
 															title="Delete address"
-															className="p-1.5 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+															className="p-1.5 rounded-lg text-ink-2 hover:text-rust hover:bg-rust-tint transition-colors"
 														>
 															<Trash2 size={14} />
 														</button>
@@ -653,15 +645,15 @@ export default function SavedAddressesModal({
 						</div>
 
 						{/* Footer */}
-						<div className="px-6 py-4 border-t border-white/[0.08] bg-black/20 flex items-center justify-between">
-							<span className="text-xs text-stone-500">
+						<div className="px-6 py-4 border-t border-line bg-mist flex items-center justify-between">
+							<span className="text-[15px] text-ink-3">
 								{addresses.length} saved{" "}
 								{addresses.length === 1 ? "address" : "addresses"}
 							</span>
 							<button
 								type="button"
 								onClick={onClose}
-								className="h-8 px-4 rounded-lg bg-white/[0.08] hover:bg-white/[0.12] text-xs font-semibold text-stone-200 transition-colors"
+								className="h-8 px-4 rounded-lg bg-mist hover:bg-mist text-[15px] font-semibold text-ink transition-colors"
 							>
 								Done
 							</button>

@@ -1,40 +1,26 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
 	Award,
 	Check,
 	ChevronLeft,
 	CircleAlert,
 	CreditCard,
-	Eye,
-	EyeOff,
 	FileCheck,
 	FileText,
 	Fingerprint,
 	Loader2,
-	ShieldCheck,
 	UploadCloud,
 } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import api from "../api/axiosInstance";
-import VerifiedBadge from "../ui/VerifiedBadge";
+import { Button, Slip } from "../ui/kit";
+import { formatINR } from "../utils/format";
+import ServicePicture from "../ui/ServicePicture";
 import ServiceBaseLocation from "../ui/ServiceBaseLocation";
 import { validCoordinates } from "../utils/serviceLocation";
+import Shop from "../ui/Shop";
 import { useAuth } from "../contexts/AuthContext";
-import { useNavigate } from "react-router-dom";
-
-/*
- * Design: The Live Provider Slip & Master Sheet.
- * Balanced with TaskGenie's design palette:
- *  deep ink / aubergine  #1E1240  pad background, headings, primary ink
- *  brand violet          #7C3AED  selected states, primary actions, highlights
- *  sheet background      #FAF9FD  clean writing paper
- *  sheet rule            #E2E8F0  printed rules and borders
- *  margin red            #F43F5E  sheet margin line, rubber stamp, errors
- *  duplicate sheet       #FEF08A  soft yellow middle sheet
- *  triplicate sheet      #E9D5FF  soft lilac bottom sheet
- *  slate text            #0F172A  printed text
- *  mute                  #64748B  secondary descriptions
- */
+import { useLocation, useNavigate } from "react-router-dom";
 
 const DEFAULT_SERVICES = [
 	{
@@ -42,42 +28,36 @@ const DEFAULT_SERVICES = [
 		name: "Electrical Repair",
 		slug: "electrical-repair",
 		category: "Repair",
-		icon: "⚡",
 	},
 	{
 		id: "2",
 		name: "Plumbing Services",
 		slug: "plumbing",
 		category: "Plumbing",
-		icon: "🔧",
 	},
 	{
 		id: "3",
 		name: "House Deep Cleaning",
 		slug: "house-cleaning",
 		category: "Cleaning",
-		icon: "🧹",
 	},
 	{
 		id: "4",
 		name: "Appliance Repair",
 		slug: "appliance-repair",
 		category: "Appliance",
-		icon: "❄️",
 	},
 	{
 		id: "5",
 		name: "Painting & Decorating",
 		slug: "painting",
 		category: "Home Improvement",
-		icon: "🎨",
 	},
 	{
 		id: "6",
 		name: "Pest Control",
 		slug: "pest-control",
 		category: "Home Services",
-		icon: "🛡️",
 	},
 ];
 
@@ -95,7 +75,7 @@ const STEPS = [
 	{
 		label: "Details",
 		title: "Tell us about yourself",
-		description: "We'll use these to create your provider account.",
+		description: "Customers see your name. Your contact details are used for bookings.",
 	},
 	{
 		label: "Service",
@@ -111,7 +91,7 @@ const STEPS = [
 		label: "Verify",
 		title: "Verify your identity",
 		description:
-			"Add a government-approved ID to earn your Verified Pro badge.",
+			"Add an ID or trade certificate. It's stored privately and only used for this review.",
 	},
 ];
 
@@ -163,32 +143,23 @@ const hoursSpan = (a) => {
 
 
 const focusRing =
-	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2";
+	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-genie focus-visible:ring-offset-2";
 
 const inputBase =
-	"w-full rounded-none border-0 border-b-2 border-slate-200 bg-transparent px-1 py-2.5 text-lg font-semibold text-[#1E1240] placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-violet-300 focus:border-violet-600 focus:bg-violet-50/20 focus:outline-none";
+	"mt-1.5 min-h-12 w-full rounded-xl border border-line-2 bg-sheet px-3.5 py-2.5 text-ink placeholder:text-ink-3 transition-colors hover:border-genie";
 
 const timeInput =
-	"rounded-none border-0 border-b-2 border-slate-200 bg-transparent px-1 py-1 text-sm font-semibold text-[#1E1240] transition-colors hover:border-violet-300 focus:border-violet-600 focus:outline-none";
+	"min-h-11 rounded-xl border border-line-2 bg-sheet px-2.5 text-[15px] font-semibold text-ink hover:border-genie";
 
-const primaryBtn = `inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-7 py-3 text-base font-bold text-white shadow-md shadow-violet-500/20 transition-all hover:bg-violet-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
-
-const css = `
-.tg-sheet-line {
-	background-image: linear-gradient(#FDA4AF, #FDA4AF);
-	background-size: 2px 100%;
-	background-repeat: no-repeat;
-}
-`;
-
+const primaryBtn = `inline-flex items-center justify-center gap-2 rounded-xl bg-genie px-7 py-3 text-base font-bold text-white shadow-soft transition-all hover:bg-genie-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
 
 function Group({ title, hint, children }) {
 	return (
-		<div className="space-y-4 border-t border-slate-200 pt-7 first:border-t-0 first:pt-0">
+		<div className="space-y-4 border-t border-line pt-7 first:border-t-0 first:pt-0">
 			{title && (
 				<div>
-					<h3 className="text-xl font-bold tracking-tight text-[#1E1240]">{title}</h3>
-					{hint && <p className="mt-1 text-sm text-slate-500">{hint}</p>}
+					<h3 className="text-xl font-bold tracking-tight text-ink">{title}</h3>
+					{hint && <p className="mt-1 text-[15px] text-ink-2">{hint}</p>}
 				</div>
 			)}
 			{children}
@@ -199,48 +170,20 @@ function Group({ title, hint, children }) {
 function Field({ id, label, optional, hint, children }) {
 	return (
 		<div>
-			<label htmlFor={id} className="block text-sm font-semibold text-slate-800">
+			<label htmlFor={id} className="block font-semibold text-ink">
 				{label}
 				{optional && (
-					<span className="ml-2 text-xs font-normal text-slate-400">
+					<span className="ml-2 text-xs font-normal text-ink-3">
 						(optional)
 					</span>
 				)}
 			</label>
 			{children}
 			{hint && (
-				<p id={`${id}-hint`} className="mt-1.5 text-xs text-slate-500">
+				<p id={`${id}-hint`} className="mt-1.5 text-xs text-ink-3">
 					{hint}
 				</p>
 			)}
-		</div>
-	);
-}
-
-function PasswordInput({ id, value, onChange, describedBy }) {
-	const [show, setShow] = useState(false);
-	return (
-		<div className="relative">
-			<input
-				id={id}
-				type={show ? "text" : "password"}
-				required
-				autoComplete="new-password"
-				placeholder="At least 8 characters"
-				aria-describedby={describedBy}
-				value={value}
-				onChange={onChange}
-				className={`${inputBase} pr-11`}
-			/>
-			<button
-				type="button"
-				onClick={() => setShow((s) => !s)}
-				aria-label={show ? "Hide password" : "Show password"}
-				aria-pressed={show}
-				className="absolute right-1 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 hover:text-slate-700 transition-colors focus:outline-none"
-			>
-				{show ? <EyeOff size={18} /> : <Eye size={18} />}
-			</button>
 		</div>
 	);
 }
@@ -254,30 +197,30 @@ function OptionRow({ selected, onClick, icon, title, sub }) {
 			onClick={onClick}
 			className={`relative flex w-full items-center gap-3.5 rounded-xl border-2 p-3.5 text-left transition-all ${focusRing} ${
 				selected
-					? "border-violet-600 bg-violet-50/70 shadow-xs"
-					: "border-slate-200 bg-white hover:border-violet-300 hover:bg-slate-50/50"
+					? "border-genie/50 bg-genie-tint shadow-soft"
+					: "border-line bg-sheet hover:border-genie/50 hover:bg-mist"
 			}`}
 		>
 			<span
 				aria-hidden="true"
-				className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl transition-colors ${
+				className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl transition-colors ${
 					selected
-						? "bg-violet-600 text-white"
-						: "bg-violet-50 text-violet-700"
+						? "bg-genie text-white"
+						: "bg-genie-tint text-genie"
 				}`}
 			>
 				{icon}
 			</span>
 			<span className="min-w-0 flex-1">
-				<span className="block text-sm font-bold leading-snug text-slate-900">
+				<span className="block text-sm font-bold leading-snug text-ink">
 					{title}
 				</span>
-				<span className="block text-xs text-slate-500 mt-0.5">
+				<span className="block text-sm text-ink-2 mt-0.5">
 					{sub}
 				</span>
 			</span>
 			{selected && (
-				<span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-600 text-white">
+				<span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-genie text-white">
 					<Check size={12} strokeWidth={3} aria-hidden="true" />
 				</span>
 			)}
@@ -297,27 +240,27 @@ function UploadSlot({
 
 	return (
 		<div>
-			<div className="mb-1.5 text-xs font-semibold text-slate-700 flex items-center justify-between">
+			<div className="mb-1.5 text-xs font-semibold text-ink flex items-center justify-between">
 				<span>{label}</span>
 				{optional && (
-					<span className="text-[11px] font-normal text-slate-400">
+					<span className="text-xs font-normal text-ink-3">
 						(optional)
 					</span>
 				)}
 			</div>
 			{url ? (
-				<div className="overflow-hidden rounded-xl border border-violet-200 bg-white shadow-xs">
-					<div className="flex aspect-[16/10] items-center justify-center bg-violet-50/40 p-2">
-						<div className="flex flex-col items-center gap-2 text-violet-700"><FileText size={32} /><span className="text-sm font-semibold">Document uploaded privately</span></div>
+				<div className="overflow-hidden rounded-xl border border-genie/25 bg-sheet shadow-soft">
+					<div className="flex aspect-[16/10] items-center justify-center bg-genie-tint p-2">
+						<div className="flex flex-col items-center gap-2 text-genie"><FileText size={32} /><span className="text-sm font-semibold">Document uploaded privately</span></div>
 					</div>
-					<div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white px-3 py-2">
-						<span className="flex items-center gap-1.5 text-xs font-bold text-emerald-600">
+					<div className="flex items-center justify-between gap-2 border-t border-line bg-sheet px-3 py-2">
+						<span className="flex items-center gap-1.5 text-xs font-bold text-leaf">
 							<FileCheck size={14} aria-hidden="true" /> Uploaded
 						</span>
 						<button
 							type="button"
 							onClick={onRemove}
-							className="rounded-md px-2 py-0.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
+							className="rounded-md px-2 py-0.5 text-xs font-semibold text-rust hover:bg-rust-tint transition-colors"
 						>
 							Remove
 						</button>
@@ -328,8 +271,8 @@ function UploadSlot({
 					htmlFor={id}
 					className={`flex aspect-[16/10] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed p-3 text-center transition-all ${
 						uploading
-							? "border-violet-500 bg-violet-50/50"
-							: "border-slate-200 bg-white hover:border-violet-400 hover:bg-violet-50/20"
+							? "border-genie/50 bg-genie-tint"
+							: "border-line bg-sheet hover:border-genie/50 hover:bg-genie-tint"
 					}`}
 				>
 					<input
@@ -347,22 +290,22 @@ function UploadSlot({
 						<>
 							<Loader2
 								size={24}
-								className="animate-spin text-violet-600"
+								className="animate-spin text-genie"
 								aria-hidden="true"
 							/>
-							<span className="text-xs font-semibold text-violet-900">Uploading...</span>
+							<span className="text-xs font-semibold text-ink">Uploading...</span>
 						</>
 					) : (
 						<>
-							<div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+							<div className="flex h-9 w-9 items-center justify-center rounded-lg bg-genie-tint text-genie">
 								<UploadCloud
 									size={20}
 									strokeWidth={2}
 									aria-hidden="true"
 								/>
 							</div>
-							<span className="text-xs font-bold text-slate-800">Choose a file</span>
-							<span className="text-[11px] text-slate-400">
+							<span className="text-xs font-bold text-ink">Choose a file</span>
+							<span className="text-xs text-ink-3">
 								PNG, JPG, WEBP or PDF up to 5 MB
 							</span>
 						</>
@@ -374,217 +317,49 @@ function UploadSlot({
 }
 
 
-function Stamp({ tone, children, reduceMotion }) {
-	const styles = {
-		idle: "border-dashed border-slate-400 text-slate-400",
-		ready: "border-rose-600 text-rose-600 bg-rose-50/60 shadow-xs",
-	};
-	return (
-		<motion.span
-			key={String(children)}
-			initial={
-				reduceMotion || tone === "idle"
-					? false
-					: { scale: 1.5, opacity: 0, rotate: -16 }
-			}
-			animate={{ scale: 1, opacity: 1, rotate: tone === "idle" ? 0 : -6 }}
-			transition={{ type: "spring", stiffness: 380, damping: 18 }}
-			className={`inline-block rounded-md border-[2.5px] px-2.5 py-0.5 text-xs font-black uppercase tracking-wider ${styles[tone]}`}
-		>
-			{children}
-		</motion.span>
-	);
+function SlipRow({ label, children }) {
+	return <div className="grid grid-cols-[5rem_1fr] gap-3 text-[15px]"><dt className="text-ink-2">{label}</dt><dd className="min-w-0 font-semibold text-ink">{children}</dd></div>;
 }
 
-function SlipRow({ label, children, big, plain }) {
+/** What customers will see, filled in as the form is. */
+function ListingPreview({ name, service, location, rate, unit, days, done }) {
+	const unset = <span className="font-normal text-ink-3">Not set yet</span>;
 	return (
-		<div className="flex items-baseline gap-3 border-b border-slate-100 py-2.5">
-			<dt className="w-18 shrink-0 text-xs font-medium text-slate-400">
-				{label}
-			</dt>
-			<dd
-				className={`min-w-0 flex-1 font-semibold text-[#1E1240] ${plain ? "" : "truncate"} ${
-					big ? "text-xl font-extrabold leading-tight" : "text-sm"
-				}`}
-			>
-				{children}
-			</dd>
+		<div>
+		<Shop name={name} service={service} className="mb-3 w-full" />
+		<Slip as="section" aria-label="Your listing preview" stub={
+			<div className="flex items-baseline justify-between gap-3">
+				<span className="text-ink-2">{done ? "Under review" : "Your price"}</span>
+				<span className={rate > 0 ? "text-2xl font-bold text-ink" : ""}>{rate > 0 ? <>{formatINR(rate)} <span className="text-sm font-normal text-ink-2">{unit === "hourly" ? "per hour" : "per task"}</span></> : unset}</span>
+			</div>
+		}>
+			<p className={`truncate text-xl font-bold ${name ? "text-ink" : "text-ink-3"}`}>{name || "Your name"}</p><p className="truncate text-ink-2">{service?.name || "Your service"}</p>
+			<dl className="mt-5 space-y-2.5">
+				<SlipRow label="Based in">{location || unset}</SlipRow>
+				<SlipRow label="Open">{days.length ? DAYS.filter((d) => days.includes(d.id)).map((d) => d.name).join(", ") : unset}</SlipRow>
+			</dl>
+		</Slip>
 		</div>
 	);
 }
 
-function PassCard({
-	compact,
-	name,
-	service,
-	location,
-	rate,
-	unit,
-	days,
-	passId,
-	stamp,
-	reduceMotion,
-}) {
-	const unset = <span className="font-normal text-slate-400">Not set</span>;
-
-	if (compact) {
-		return (
-			<div
-				className="flex items-center gap-4 rounded-xl bg-white p-4 text-[#1E1240] shadow-sm border border-slate-200"
-				aria-label="Your provider slip preview"
-			>
-				<div className="min-w-0 flex-1">
-					<p
-						className={`truncate text-base font-extrabold ${name ? "text-[#1E1240]" : "text-slate-400"}`}
-					>
-						{name || "Your name"}
-					</p>
-					<p className="truncate text-xs text-slate-500 mt-0.5">
-						{service
-							? `${service.icon || "🛠️"} ${service.name}`
-							: "Your service"}
-					</p>
-				</div>
-				<Stamp tone={stamp.tone} reduceMotion={reduceMotion}>
-					{stamp.text}
-				</Stamp>
-			</div>
-		);
-	}
-
+function Progress({ current, done, onGo }) {
 	return (
-		<div
-			className="relative mb-4 mr-4 lg:-rotate-[1.5deg]"
-			aria-label="Your provider slip preview"
-		>
-			{/* Triplicate bottom sheet (soft lilac) */}
-			<div
-				aria-hidden="true"
-				className="absolute inset-0 translate-x-3 translate-y-3 rotate-2 rounded-2xl bg-[#E9D5FF] border border-purple-200/50 opacity-90 shadow-sm"
-			/>
-			{/* Duplicate middle sheet (soft yellow) */}
-			<div
-				aria-hidden="true"
-				className="absolute inset-0 translate-x-1.5 translate-y-1.5 rotate-1 rounded-2xl bg-[#FEF08A] border border-amber-200/60 opacity-95 shadow-sm"
-			/>
-			{/* Original top sheet (clean white card) */}
-			<div className="relative rounded-2xl bg-white px-6 pb-6 pt-5 text-[#1E1240] shadow-xl border border-slate-200/80">
-				<div className="flex items-baseline justify-between gap-3 border-b-2 border-violet-700 pb-3">
-					<div className="flex items-center gap-2">
-						<span className="text-base font-extrabold tracking-tight">TaskGenie Pro</span>
-						<VerifiedBadge size="xs" showTooltip={false} />
-					</div>
-					<span className="truncate text-xs font-bold font-mono tabular-nums text-rose-600">
-						No. {passId || "pending"}
-					</span>
-				</div>
-
-				<dl className="divide-y divide-slate-100">
-					<SlipRow label="Name" big>
-						{name || (
-							<span className="font-normal text-slate-400">Your name</span>
-						)}
-					</SlipRow>
-					<SlipRow label="Service">
-						{service ? `${service.icon || "🛠️"} ${service.name}` : unset}
-					</SlipRow>
-					<SlipRow label="Based in">{location || unset}</SlipRow>
-					<SlipRow label="Rate">
-						{rate > 0
-							? `₹${rate.toLocaleString("en-IN")} ${unit === "hourly" ? "per hour" : "per task"}`
-							: unset}
-					</SlipRow>
-					<SlipRow label="Open" plain>
-						<span className="flex gap-1">
-							{DAYS.map((d) => {
-								const on = days.includes(d.id);
-								return (
-									<span
-										key={d.id}
-										title={d.full}
-										className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold transition-all ${
-											on
-												? "-rotate-6 text-rose-600 ring-2 ring-rose-500 font-extrabold bg-rose-50"
-												: "font-medium text-slate-300"
-										}`}
-									>
-										{d.name[0]}
-									</span>
-								);
-							})}
-						</span>
-					</SlipRow>
-				</dl>
-
-				<div className="mt-5 flex justify-end">
-					<Stamp tone={stamp.tone} reduceMotion={reduceMotion}>
-						{stamp.text}
-					</Stamp>
-				</div>
-			</div>
-		</div>
-	);
-}
-
-/* Four tally strokes for step progress */
-function Tally({ current, successData, onGo, reduceMotion }) {
-	return (
-		<ol
-			aria-label="Application progress"
-			className="relative mt-8 grid grid-cols-4 gap-2 sm:gap-3"
-		>
+		<ol aria-label="Application progress" className="grid grid-cols-4 gap-2">
 			{STEPS.map((s, i) => {
 				const num = i + 1;
-				const done = current > num;
+				const past = current > num;
 				const active = current === num;
-				const body = (
-					<>
-						<span
-							aria-hidden="true"
-							style={{ transform: `rotate(${i % 2 ? 2 : -2}deg)` }}
-							className={`mx-auto block h-11 w-1.5 rounded-full transition-colors duration-300 ${
-								done ? "bg-white" : active ? "bg-amber-300 shadow-xs shadow-amber-300/40" : "bg-white/20"
-							}`}
-						/>
-						<span
-							className={`mt-2 flex items-center justify-center gap-1 text-xs font-semibold ${
-								active
-									? "text-amber-300 font-bold"
-									: done
-										? "text-white"
-										: "text-white/60 font-medium"
-							}`}
-						>
-							{done && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-							{s.label}
-						</span>
-					</>
-				);
+				const body = <>
+					<span aria-hidden="true" className={`block h-1.5 rounded-full ${past ? "bg-genie" : active ? "bg-lamp" : "bg-line-2"}`} />
+					<span className={`mt-2 flex items-center gap-1 text-sm ${active ? "font-bold text-ink" : "text-ink-2"}`}>{past && <Check size={13} strokeWidth={3} aria-hidden="true" className="text-genie" />}{s.label}</span>
+				</>;
 				return (
 					<li key={s.label} aria-current={active ? "step" : undefined}>
-						{done && !successData ? (
-							<button
-								type="button"
-								onClick={() => onGo(num)}
-								className="block w-full rounded-md underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-							>
-								{body}
-							</button>
-						) : (
-							body
-						)}
+						{past && !done ? <button type="button" onClick={() => onGo(num)} aria-label={`Back to ${s.label}`} className="block w-full rounded-md text-left hover:underline">{body}</button> : body}
 					</li>
 				);
 			})}
-			{successData && (
-				<motion.span
-					aria-hidden="true"
-					initial={reduceMotion ? false : { scaleX: 0 }}
-					animate={{ scaleX: 1 }}
-					transition={{ duration: 0.5, delay: 0.2, ease: "easeOut" }}
-					className="pointer-events-none absolute -left-2 top-5 h-1 w-[104%] origin-left -rotate-[8deg] rounded-full bg-amber-300"
-				/>
-			)}
 		</ol>
 	);
 }
@@ -593,6 +368,7 @@ function Tally({ current, successData, onGo, reduceMotion }) {
 export default function ApplyProvider() {
 	const { user } = useAuth();
 	const navigate = useNavigate();
+	const { state: arrival } = useLocation();
 	const [draft] = useState(() => { try { return JSON.parse(sessionStorage.getItem('taskgenie:provider-application') || 'null'); } catch { return null; } });
 	const [step, setStep] = useState(draft ? 4 : 1);
 	const [loading, setLoading] = useState(false);
@@ -610,14 +386,14 @@ export default function ApplyProvider() {
 	const [servicesList, setServicesList] = useState(DEFAULT_SERVICES);
 
 	const [formData, setFormData] = useState({
-		name: "",
-		email: "",
-		phone: "",
+		name: user?.name || arrival?.name || "",
+		email: user?.email || "",
+		phone: user?.phone || "",
 		password: "",
-		location: "Mumbai, Maharashtra",
+		location: "",
 		bio: "",
-		service: "electrical-repair",
-		price: 499,
+		service: arrival?.service || "electrical-repair",
+		price: "",
 		price_unit: "fixed",
 		availability: [1, 2, 3, 4, 5, 6].map((day) => ({ day, ...DEFAULT_HOURS })),
 		kyc_doc_type: "aadhaar",
@@ -896,67 +672,27 @@ export default function ApplyProvider() {
 	const priceNumber = Number(formData.price);
 	const activeDays = formData.availability.map((a) => a.day);
 
-	const stamp = successData
-		? { tone: "ready", text: "Under review" }
-		: step === 4 &&
-			  formData.kyc_declaration &&
-			  formData.kyc_doc_number.trim().length >= 4
-			? { tone: "ready", text: "Ready to submit" }
-			: { tone: "idle", text: "Not verified yet" };
-
-	const passProps = {
-		name: formData.name,
-		service: selectedService,
-		location: formData.location,
-		rate: priceNumber,
-		unit: formData.price_unit,
-		days: activeDays,
-		passId: successData?.custom_id,
-		stamp,
-		reduceMotion,
-	};
+	const isProvider = user?.role === "provider";
 
 	return (
-		<div className="bricolage-grotesque min-h-screen pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 text-[#1E1240]">
-			<style>{css}</style>
+		<div className="mx-auto max-w-6xl px-4 pb-20 pt-8 text-ink sm:px-6 sm:pt-12 lg:px-8">
+			<header className="max-w-2xl">
+				<h1 className="text-4xl sm:text-5xl">Offer your skills on TaskGenie</h1>
+				<p className="mt-3 text-lg text-ink-2">It's free to apply. You set your price and hours, and we review your ID before customers can book you.</p>
+			</header>
 
-			{/* Main Centered Framed Card Container */}
-			<div className="max-w-7xl mx-auto rounded-[2rem] overflow-hidden border border-slate-200/90 shadow-2xl shadow-purple-950/10 grid lg:grid-cols-[minmax(360px,440px)_1fr] bg-white">
-				<aside className="bg-[#1E1240] px-6 py-8 sm:px-10 sm:py-12 lg:px-10 lg:py-14 text-white flex flex-col justify-between">
-					<div className="lg:sticky lg:top-28">
-						<span className="inline-block text-xs font-bold uppercase tracking-widest text-violet-300 mb-2">
-							TaskGenie Pro Onboarding
-						</span>
-						<h1 className="text-3xl font-extrabold leading-[1.05] tracking-tight sm:text-4xl lg:text-[42px]">
-							Fill in your provider slip
-						</h1>
-						<p className="mt-3 text-sm leading-relaxed text-white/80">
-							Your official partner slip updates live as you type. Free to apply, zero upfront fees.
-						</p>
+			{!isProvider && !successData && (
+				<div className="mt-6 flex flex-col gap-4 rounded-2xl border border-lamp bg-lamp-tint p-5 sm:flex-row sm:items-center">
+					<div className="flex-1"><p className="font-bold text-ink">{user ? "You're signed in as a customer" : "You'll need a provider account to finish"}</p>
+						<p className="text-[15px] text-ink-2">{user ? "Use a separate provider account to send an application." : "Create one first and your details are filled in for you."}</p></div>
+					{!user && <div className="flex gap-2"><Button to="/sign-up" size="sm">Create account</Button><Button to="/login" variant="secondary" size="sm">Log in</Button></div>}
+				</div>
+			)}
 
-						<div className="mt-7 lg:hidden">
-							<PassCard compact {...passProps} />
-						</div>
-						<div className="mt-8 hidden lg:block">
-							<PassCard {...passProps} />
-						</div>
-
-						<Tally
-							current={current}
-							successData={successData}
-							onGo={goToStep}
-							reduceMotion={reduceMotion}
-						/>
-					</div>
-				</aside>
-
-				<main className="relative bg-[#FAF9FD] px-6 py-8 sm:pl-16 sm:pr-10 lg:pl-20 lg:pr-14 lg:py-12">
-					{/* Red margin guide line */}
-					<div
-						aria-hidden="true"
-						className="tg-sheet-line absolute inset-y-0 left-6 hidden w-0.5 sm:block lg:left-10"
-					/>
-					<div className="max-w-2xl">
+			<div className="mt-8 grid items-start gap-8 lg:grid-cols-[1fr_21rem]">
+				<main className="min-w-0 rounded-3xl glass p-5 sm:p-8">
+					<Progress current={current} done={Boolean(successData)} onGo={goToStep} />
+					<div className="mt-8">
 						{successData ? (
 							<motion.div
 								initial={reduceMotion ? false : { opacity: 0, y: 8 }}
@@ -964,51 +700,34 @@ export default function ApplyProvider() {
 								transition={{ duration: 0.25 }}
 								className="py-6"
 							>
-								<div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold uppercase tracking-wider mb-3">
-									<Check size={14} strokeWidth={3} /> Application Received
-								</div>
-
+								<span className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-leaf text-white"><Check size={26} strokeWidth={3} aria-hidden="true" /></span>
 								<h2
 									ref={headingRef}
 									tabIndex={-1}
-									className="text-3xl font-extrabold tracking-tight text-[#1E1240] focus:outline-none sm:text-4xl"
+									className="text-3xl text-ink focus:outline-none sm:text-4xl font-display"
 								>
 									Application submitted
 								</h2>
-								<p className="mt-2 text-base leading-relaxed text-slate-600">
-									Welcome to TaskGenie. Keep your provider ID handy, you'll use
-									it to sign in.
+								<p className="mt-2 text-base leading-relaxed text-ink-2">
+									Keep your provider ID. You can use it to sign in and when you contact support.
 								</p>
 
-								<div className="relative mt-8 inline-block">
-									<div
-										aria-hidden="true"
-										className="absolute inset-0 translate-x-2 translate-y-2 rotate-1 rounded-xl bg-[#E9D5FF] opacity-90"
-									/>
-									<div className="relative rounded-xl border border-slate-200 bg-white px-7 py-5 shadow-sm">
-										<p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-											Your provider ID
-										</p>
-										<p className="text-3xl font-extrabold tabular-nums tracking-wide text-rose-600 font-mono mt-1">
-											{successData.custom_id}
-										</p>
-									</div>
-								</div>
+								<div className="mt-6 inline-block rounded-xl bg-mist px-5 py-4"><p className="text-sm text-ink-2">Your provider ID</p><p className="text-2xl font-bold text-ink">{successData.custom_id}</p></div>
 
-								<h3 className="mt-10 text-xl font-bold tracking-tight text-[#1E1240]">
+								<h3 className="mt-10 text-xl font-bold tracking-tight text-ink">
 									What happens next
 								</h3>
 								<ol className="mt-4 space-y-3">
 									{[
-										"Our verification team reviews your documents (12–24h)",
-										"Log in to your provider dashboard with your ID",
-										"Start receiving and accepting local customer bookings",
+										"We review your documents",
+										"You're notified when there's a decision",
+										"Customers near you can start booking",
 									].map((text, i) => (
 										<li key={text} className="flex items-center gap-3.5">
-											<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-violet-600 text-sm font-bold text-violet-600">
+											<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-genie/50 text-sm font-bold text-genie">
 												{i + 1}
 											</span>
-											<span className="text-sm font-medium text-slate-800">{text}</span>
+											<span className="text-sm font-medium text-ink">{text}</span>
 										</li>
 									))}
 								</ol>
@@ -1026,20 +745,17 @@ export default function ApplyProvider() {
 								<header className="mb-8">
 									<div className="flex items-start justify-between gap-4">
 										<div>
-											<span className="text-xs font-bold uppercase tracking-wider text-violet-600">
-												Step {step} of 4: {meta.label}
-											</span>
+											<span className="text-[15px] text-ink-2">Step {step} of 4</span>
 											<h2
 												ref={headingRef}
 												tabIndex={-1}
-												className="text-2xl font-extrabold leading-tight tracking-tight text-[#1E1240] focus:outline-none sm:text-3xl mt-1"
+												className="text-2xl leading-tight text-ink focus:outline-none sm:text-3xl mt-1 font-display"
 											>
 												{meta.title}
 											</h2>
 										</div>
-										{step === 4 && <VerifiedBadge size="md" />}
 									</div>
-									<p className="mt-2 text-sm leading-relaxed text-slate-600">
+									<p className="mt-2 text-sm leading-relaxed text-ink-2">
 										{meta.description}
 									</p>
 								</header>
@@ -1048,11 +764,11 @@ export default function ApplyProvider() {
 									<div
 										ref={errorRef}
 										role="alert"
-										className="mb-6 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"
+										className="mb-6 flex items-start gap-2.5 rounded-xl border border-rust/25 bg-rust-tint px-4 py-3 text-sm font-medium text-rust"
 									>
 										<CircleAlert
 											size={18}
-											className="mt-0.5 shrink-0 text-rose-600"
+											className="mt-0.5 shrink-0 text-rust"
 											aria-hidden="true"
 										/>
 										<span>{errorMsg}</span>
@@ -1115,7 +831,7 @@ export default function ApplyProvider() {
 															onChange={(e) =>
 																handleInputChange("phone", e.target.value)
 															}
-															className={`${inputBase} font-mono`}
+															className={inputBase}
 														/>
 													</Field>
 												</div>
@@ -1138,13 +854,7 @@ export default function ApplyProvider() {
 														className={inputBase}
 													/>
 												</Field>
-												<div className="rounded-xl border border-violet-100 bg-violet-50/30 p-4">
-													<ServiceBaseLocation
-														key={formData.location}
-														value={baseLocation}
-														onChange={setBaseLocation}
-													/>
-												</div>
+												<ServiceBaseLocation key={formData.location} defaultSearch={formData.location} value={baseLocation} onChange={setBaseLocation} />
 											</Group>
 
 											<Group title="About you">
@@ -1158,14 +868,9 @@ export default function ApplyProvider() {
 														onChange={(e) =>
 															handleInputChange("bio", e.target.value)
 														}
-														style={{
-															backgroundImage:
-																"repeating-linear-gradient(transparent 0 31px, #E2E8F0 31px 32px)",
-															backgroundAttachment: "local",
-														}}
-														className={`${inputBase} resize-none border-b-0 leading-8 focus:bg-transparent`}
+														className={`${inputBase} resize-none`}
 													/>
-													<p className="mt-1 text-right text-xs text-slate-500">
+													<p className="mt-1 text-right text-xs text-ink-3">
 														{formData.bio.length}/500
 													</p>
 												</Field>
@@ -1188,7 +893,7 @@ export default function ApplyProvider() {
 															onClick={() =>
 																handleInputChange("service", s.slug)
 															}
-															icon={s.icon || "🛠️"}
+															icon={<ServicePicture service={s} className="h-full w-full rounded-xl" />}
 															title={s.name}
 															sub={s.category}
 														/>
@@ -1203,14 +908,14 @@ export default function ApplyProvider() {
 														label="Starting rate"
 														hint={
 															priceNumber > 0
-																? `Clients will see ₹${priceNumber.toLocaleString("en-IN")} ${formData.price_unit === "hourly" ? "per hour" : "per task"}`
+																? `Customers will see ₹${priceNumber.toLocaleString("en-IN")} ${formData.price_unit === "hourly" ? "per hour" : "per task"}`
 																: undefined
 														}
 													>
 														<div className="relative">
 															<span
 																aria-hidden="true"
-																className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 text-2xl font-extrabold text-violet-600"
+																className="pointer-events-none absolute left-4 top-1/2 -mt-px text-xl font-bold text-ink-2"
 															>
 																₹
 															</span>
@@ -1225,7 +930,7 @@ export default function ApplyProvider() {
 																onChange={(e) =>
 																	handleInputChange("price", e.target.value)
 																}
-																className={`${inputBase} pl-7 text-2xl font-extrabold`}
+																className={`${inputBase} pl-9 text-xl font-bold`}
 															/>
 														</div>
 													</Field>
@@ -1233,14 +938,14 @@ export default function ApplyProvider() {
 													<div>
 														<p
 															id="unit-label"
-															className="mb-1.5 text-sm font-semibold text-slate-800"
+															className="mb-1.5 text-sm font-semibold text-ink"
 														>
 															Charge
 														</p>
 														<div
 															role="radiogroup"
 															aria-labelledby="unit-label"
-															className="grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 p-1"
+															className="grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-mist p-1"
 														>
 															{[
 																{ id: "fixed", label: "Per task" },
@@ -1256,10 +961,10 @@ export default function ApplyProvider() {
 																		onClick={() =>
 																			handleInputChange("price_unit", u.id)
 																		}
-																		className={`py-2 px-3 text-xs font-bold rounded-lg transition-all ${
+																		className={`min-h-10 px-3 text-[15px] font-bold rounded-lg transition-all ${
 																			selected
-																				? "bg-white text-violet-700 shadow-sm"
-																				: "text-slate-600 hover:text-slate-900"
+																				? "bg-sheet text-genie shadow-soft"
+																				: "text-ink-2 hover:text-ink"
 																		}`}
 																	>
 																		{u.label}
@@ -1276,7 +981,7 @@ export default function ApplyProvider() {
 									{step === 3 && (
 										<>
 											<Group title="Working days">
-												<div className="grid grid-cols-7 gap-2">
+												<div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
 													{DAYS.map((d) => {
 														const on = activeDays.includes(d.id);
 														return (
@@ -1288,8 +993,8 @@ export default function ApplyProvider() {
 																onClick={() => toggleDayAvailability(d.id)}
 																className={`flex h-13 sm:h-14 flex-col items-center justify-center rounded-xl border text-sm font-bold transition-all ${focusRing} ${
 																	on
-																		? "border-violet-600 bg-violet-600 text-white shadow-md shadow-violet-500/20"
-																		: "border-slate-200 bg-white text-slate-600 hover:border-violet-300"
+																		? "border-genie/50 bg-genie text-white shadow-soft"
+																		: "border-line bg-sheet text-ink-2 hover:border-genie/50"
 																}`}
 															>
 																<span>{d.name}</span>
@@ -1297,8 +1002,8 @@ export default function ApplyProvider() {
 														);
 													})}
 												</div>
-												<p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-													<span className="font-semibold text-slate-700">Quick set:</span>
+												<p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
+													<span className="font-semibold text-ink">Quick set:</span>
 													{[
 														{ label: "Mon to Fri", days: [1, 2, 3, 4, 5] },
 														{ label: "Mon to Sat", days: [1, 2, 3, 4, 5, 6] },
@@ -1308,7 +1013,7 @@ export default function ApplyProvider() {
 															key={p.label}
 															type="button"
 															onClick={() => applyDayPreset(p.days)}
-															className="font-semibold text-violet-600 hover:underline"
+															className="min-h-10 px-1 text-[15px] font-semibold text-genie hover:underline"
 														>
 															{p.label}
 														</button>
@@ -1321,11 +1026,11 @@ export default function ApplyProvider() {
 												hint="Set the same or different hours for each day. Bars show 6 am to 10 pm."
 											>
 												{formData.availability.length === 0 ? (
-													<p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+													<p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-3">
 														Tap a day above to set your hours.
 													</p>
 												) : (
-													<ul className="divide-y divide-slate-100 border-y border-slate-200">
+													<ul className="divide-y divide-line border-y border-line">
 														{DAYS.filter((d) => activeDays.includes(d.id)).map(
 															(d) => {
 																const rule = formData.availability.find(
@@ -1336,15 +1041,15 @@ export default function ApplyProvider() {
 																		key={d.id}
 																		className="grid items-center gap-x-4 gap-y-2 py-3 sm:grid-cols-[6.5rem_1fr_auto]"
 																	>
-																		<span className="text-sm font-bold text-slate-800">
+																		<span className="text-sm font-bold text-ink">
 																			{d.full}
 																		</span>
 																		<div
 																			aria-hidden="true"
-																			className="relative hidden h-2 rounded-full bg-slate-200/80 sm:block"
+																			className="relative hidden h-2 rounded-full bg-mist sm:block"
 																		>
 																			<span
-																				className="absolute inset-y-0 rounded-full bg-violet-600 transition-[left,width] duration-200"
+																				className="absolute inset-y-0 rounded-full bg-genie transition-[left,width] duration-200"
 																				style={hoursSpan(rule)}
 																			/>
 																		</div>
@@ -1362,7 +1067,7 @@ export default function ApplyProvider() {
 																				}
 																				className={timeInput}
 																			/>
-																			<span className="text-xs text-slate-400">
+																			<span className="text-xs text-ink-3">
 																				to
 																			</span>
 																			<input
@@ -1391,22 +1096,6 @@ export default function ApplyProvider() {
 
 									{step === 4 && (
 										<>
-											<div className="flex items-start gap-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
-												<span className="text-3xl font-extrabold leading-none tracking-tight text-amber-700">
-																			ID
-												</span>
-												<p className="flex items-start gap-2 text-xs leading-relaxed text-amber-950">
-													<ShieldCheck
-														size={16}
-														className="mt-0.5 shrink-0 text-amber-700"
-														aria-hidden="true"
-													/>
-													<span>
-																			Your documents are submitted for an administrator to review.
-													</span>
-												</p>
-											</div>
-
 											<Group title="Identification document">
 												<div
 													role="radiogroup"
@@ -1445,7 +1134,7 @@ export default function ApplyProvider() {
 															)
 														}
 														placeholder={selectedDoc.placeholder}
-														className={`${inputBase} tracking-wide font-mono`}
+														className={`${inputBase} `}
 													/>
 												</Field>
 											</Group>
@@ -1483,8 +1172,8 @@ export default function ApplyProvider() {
 												htmlFor="kyc_declaration"
 												className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-all ${
 													formData.kyc_declaration
-														? "border-violet-600 bg-violet-50/50"
-														: "border-slate-200 hover:border-slate-300"
+														? "border-genie/50 bg-genie-tint"
+														: "border-line hover:border-line-2"
 												}`}
 											>
 												<input
@@ -1497,25 +1186,24 @@ export default function ApplyProvider() {
 															e.target.checked,
 														)
 													}
-													className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-violet-600"
+													className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-genie"
 												/>
-												<span className="text-xs leading-relaxed text-slate-700">
+												<span className="text-[15px] leading-relaxed text-ink">
 													I confirm these details and documents are mine and
 																					authentic. I consent to TaskGenie reviewing them for my{" "}
-													<strong className="font-bold text-slate-900">Verified Pro</strong>{" "}
-													badge.
+													<strong className="font-bold text-ink">ID verified</strong> mark.
 												</span>
 											</label>
 										</>
 									)}
 								</motion.div>
 
-								<div className="mt-10 flex items-center justify-between gap-4 border-t border-slate-200 pt-6">
+								<div className="mt-10 flex items-center justify-between gap-4 border-t border-line pt-6">
 									{step > 1 ? (
 										<button
 											type="button"
 											onClick={() => goToStep(step - 1)}
-											className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-slate-600 hover:text-violet-700 transition-colors"
+											className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-ink-2 hover:text-genie-deep transition-colors"
 										>
 											<ChevronLeft size={18} aria-hidden="true" /> Back
 										</button>
@@ -1552,6 +1240,10 @@ export default function ApplyProvider() {
 						)}
 					</div>
 				</main>
+				<aside className="hidden lg:sticky lg:top-24 lg:block">
+					<p className="mb-3 font-bold text-ink">What customers will see</p>
+					<ListingPreview name={formData.name} service={selectedService} location={formData.location} rate={priceNumber} unit={formData.price_unit} days={activeDays} done={Boolean(successData)} />
+				</aside>
 			</div>
 		</div>
 	);

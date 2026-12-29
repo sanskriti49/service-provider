@@ -18,8 +18,8 @@ const ResetPassword = () => {
 		setMessage("");
 		setError("");
 
-		if (password.length < 6) {
-			return setError("Password must be at least 6 characters long.");
+		if (password.length < 8) {
+			return setError("Password must be at least 8 characters.");
 		}
 
 		if (password !== confirmPassword) {
@@ -44,23 +44,20 @@ const ResetPassword = () => {
 	};
 
 	return (
-		<div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 bricolage-grotesque">
-			<div className="auth-card w-full max-w-md bg-white rounded-2xl shadow-xl p-8 border border-slate-100" style={{ color: "#0f172a" }}>
+		<div className="flex min-h-screen items-center justify-center p-4 bricolage-grotesque">
+			<div className="w-full max-w-md glass rounded-3xl p-8">
 				<div className="text-center mb-8 flex flex-col items-center">
 					<Logo to="/" size="xl" theme="light" className="mb-4 hover:scale-105 transition-transform" />
-					<h2 className="text-2xl font-bold text-slate-900" style={{ color: "#0f172a" }}>Set New Password</h2>
-					<p className="auth-subtext text-slate-600 mt-2" style={{ color: "#475569" }}>
-						Please enter your new password below
-					</p>
+					<h1 className="text-3xl text-ink">Choose a new password</h1>
 				</div>
 
 				{error && (
-					<div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg mb-4 text-center text-sm font-medium">
+					<div role="alert" className="bg-rust-tint border border-rust/25 text-rust p-3 rounded-lg mb-4 text-center text-sm font-medium">
 						{error}
 					</div>
 				)}
 				{message && (
-					<div className="bg-emerald-50 border border-emerald-200 text-emerald-700 p-3 rounded-lg mb-4 text-center text-sm font-medium">
+					<div role="status" className="bg-leaf-tint border border-leaf/25 text-leaf p-3 rounded-lg mb-4 text-center text-sm font-medium">
 						{message} Redirecting to sign in...
 					</div>
 				)}
@@ -69,10 +66,9 @@ const ResetPassword = () => {
 					<div>
 						<label
 							htmlFor="password"
-							className="block text-sm font-semibold text-slate-800 mb-1"
-							style={{ color: "#1e293b" }}
+							className="block font-semibold text-ink mb-1.5"
 						>
-							New Password
+							New password
 						</label>
 						<input
 							id="password"
@@ -80,19 +76,17 @@ const ResetPassword = () => {
 							required
 							value={password}
 							onChange={(e) => setPassword(e.target.value)}
-							style={{ color: "#0f172a", backgroundColor: "#ffffff" }}
-							className="w-full px-4 py-2 border border-slate-300 bg-white text-slate-900 placeholder-slate-400 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none transition shadow-sm"
-							placeholder="At least 6 characters"
+							className="min-h-12 w-full rounded-xl border border-line-2 bg-sheet px-3.5 text-ink placeholder:text-ink-3"
+							placeholder="At least 8 characters"
 						/>
 					</div>
 
 					<div>
 						<label
 							htmlFor="confirmPassword"
-							className="block text-sm font-semibold text-slate-800 mb-1"
-							style={{ color: "#1e293b" }}
+							className="block font-semibold text-ink mb-1.5"
 						>
-							Confirm New Password
+							Repeat it
 						</label>
 						<input
 							id="confirmPassword"
@@ -100,29 +94,28 @@ const ResetPassword = () => {
 							required
 							value={confirmPassword}
 							onChange={(e) => setConfirmPassword(e.target.value)}
-							style={{ color: "#0f172a", backgroundColor: "#ffffff" }}
-							className="w-full px-4 py-2 border border-slate-300 bg-white text-slate-900 placeholder-slate-400 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none transition shadow-sm"
-							placeholder="Re-enter your password"
+							className="min-h-12 w-full rounded-xl border border-line-2 bg-sheet px-3.5 text-ink placeholder:text-ink-3"
+							placeholder=""
 						/>
 					</div>
 
 					<button
 						type="submit"
 						disabled={loading}
-						className={`cursor-pointer w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-2.5 rounded-lg transition-colors duration-200 shadow-md shadow-violet-500/20 ${
+						className={`cursor-pointer w-full jelly bg-genie text-white font-semibold min-h-12 rounded-full  ${
 							loading ? "opacity-70 cursor-not-allowed" : ""
 						}`}
 					>
-						{loading ? "Resetting Password..." : "Reset Password"}
+						{loading ? "Saving" : "Save password"}
 					</button>
 				</form>
 
 				<div className="mt-6 text-center">
 					<Link
 						to="/login"
-						className="text-sm text-violet-700 hover:text-violet-900 font-bold hover:underline"
+						className="text-sm text-genie hover:text-ink font-bold hover:underline"
 					>
-						Back to Sign In
+						Back to sign in
 					</Link>
 				</div>
 			</div>

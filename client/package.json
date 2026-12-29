@@ -25,7 +25,6 @@
 		"jwt-decode": "^4.0.0",
 		"lucide-react": "^0.548.0",
 		"nprogress": "^0.2.0",
-		"ogl": "^1.0.11",
 		"prop-types": "^15.8.1",
 		"react": "^19.1.0",
 		"react-chartjs-2": "^5.3.1",

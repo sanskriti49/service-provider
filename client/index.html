@@ -13,31 +13,17 @@
 		<script>
 			// Keep homepage preloads out of sign-in and dashboard visits.
 			if (location.pathname === "/") {
-				for (const [href, as] of [
-					["/fonts/P22-Mackinac/P22MackinacPro-Medium.woff2", "font"],
-					["/images/background.webp", "image"],
-				]) {
+				for (const href of ["/images/background.webp", "/images/hero-pattern.webp"]) {
 					const link = document.createElement("link");
-					Object.assign(link, { rel: "preload", href, as });
-					if (as === "font") Object.assign(link, { type: "font/woff2", crossOrigin: "anonymous" });
+					Object.assign(link, { rel: "preload", href, as: "image" });
 					document.head.appendChild(link);
 				}
 			}
 		</script>
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Valley+Sans:ital,wght@0,100..900;1,100..900&display=swap" media="print" onload="this.media = 'all'" />
-		<link
-			rel="stylesheet"
-			href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Geist:wght@100..900&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap"
-			media="print"
-			onload="this.media = 'all'"
-		/>
-		<noscript
-			><link
-				rel="stylesheet"
-				href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap"
-		/></noscript>
+		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&display=swap" media="print" onload="this.media = 'all'" />
+		<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&display=swap" /></noscript>
 		<title>TaskGenie - Expert Services In Just One Wish</title>
 	</head>
 	<body>

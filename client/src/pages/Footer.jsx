@@ -1,156 +1,42 @@
-import React from "react";
 import { Link } from "react-router-dom";
-import { HashLink } from "react-router-hash-link";
 import Logo from "../ui/Logo";
+import { useAuth } from "../contexts/AuthContext";
 
-const Footer = () => {
+const LINKS = [
+	{ title: "Customers", items: [["Services and prices", "/services"], ["How a booking works", "/#how-it-works"], ["My bookings", "/dashboard/bookings"]] },
+	{ title: "Providers", items: [["Why join", "/#work-with-us"], ["Apply as a provider", "/apply-now"], ["Provider dashboard", "/provider/dashboard"]] },
+	{ title: "Help", items: [["Help Center", "/help"], ["Send us a message", "/#contact"]] },
+];
+
+export default function Footer() {
+	const { user } = useAuth();
+	const hidden = { customer: "/provider/dashboard", provider: "/dashboard/bookings" }[user?.role];
 	return (
-		<footer className="mt-auto py-10 bg-[#191034] text-white bricolage-grotesque w-full">
-			<div className="container mx-auto px-6 lg:px-16">
-				<div className="flex flex-col md:flex-row md:justify-between gap-10">
-					<div className="md:w-1/4">
+		<footer className="mt-auto w-full text-white">
+			<div aria-hidden="true" className="skyline h-24 sm:h-32" />
+			<div className="bg-ink">
+			<div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+				<div className="grid gap-10 md:grid-cols-[1.4fr_2fr]">
+					<div>
 						<Logo to="/" size="md" theme="dark" />
-						<p className="text-sm text-[#A39AC1] mt-3 leading-relaxed">
-							Your wish, our command. From plumbers to stylists — TaskGenie
-							connects you with trusted professionals for every need.
-						</p>
+						<p className="mt-3 max-w-xs text-[15px] text-white/85">Local professionals for the jobs on your list.</p>
 					</div>
-
-					<div className="flex-grow grid grid-cols-2 md:grid-cols-4 gap-8">
-						<div>
-							<h3 className="font-bold uppercase tracking-wider text-[12px] text-white">
-								Company
-							</h3>
-							<div className="flex flex-col mt-3 space-y-2 text-[13px] text-[#A39AC1]">
-								<HashLink
-									smooth
-									to="/#hero"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									About Us
-								</HashLink>
-								<Link
-									to="/services"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Services & Pricing
-								</Link>
-								<Link
-									to="/apply-now"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Careers
-								</Link>
-								<HashLink
-									smooth
-									to="/#services"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Categories
-								</HashLink>
+					<nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+						{LINKS.map((group) => (
+							<div key={group.title}>
+								<h2 className="font-bold">{group.title}</h2>
+								<ul className="mt-2">
+									{group.items.filter(([, to]) => to !== hidden).map(([label, to]) => (
+										<li key={label}><Link to={to} className="inline-block py-1.5 text-[15px] text-white/85 hover:text-butter hover:underline hover:underline-offset-4">{label}</Link></li>
+									))}
+								</ul>
 							</div>
-						</div>
-
-						<div>
-							<h3 className="font-bold uppercase tracking-wider text-[12px] text-white">
-								For Customers
-							</h3>
-							<div className="flex flex-col mt-3 space-y-2 text-[13px] text-[#A39AC1]">
-								<HashLink
-									smooth
-									to="/#how-it-works"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									How It Works
-								</HashLink>
-								<Link
-									to="/services"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Browse Pros
-								</Link>
-								<Link
-									to="/help"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Help Center
-								</Link>
-							</div>
-						</div>
-
-						<div>
-							<h3 className="font-bold uppercase tracking-wider text-[12px] text-white">
-								For Providers
-							</h3>
-							<div className="flex flex-col mt-3 space-y-2 text-[13px] text-[#A39AC1]">
-								<Link
-									to="/apply-now"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Join as Provider
-								</Link>
-								<Link
-									to="/provider-dashboard"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Pro Dashboard
-								</Link>
-								<HashLink
-									smooth
-									to="/#work-with-us"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Benefits & Earnings
-								</HashLink>
-								<Link
-									to="/help"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Support
-								</Link>
-							</div>
-						</div>
-
-						<div>
-							<h3 className="font-bold uppercase tracking-wider text-[12px] text-white">
-								Resources
-							</h3>
-							<div className="flex flex-col mt-3 space-y-2 text-[13px] text-[#A39AC1]">
-								<Link
-									to="/help"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									FAQs
-								</Link>
-								<Link
-									to="/help"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Terms & Safety
-								</Link>
-								<HashLink
-									smooth
-									to="/#contact"
-									className="cursor-pointer hover:text-violet-400 transition"
-								>
-									Contact Us
-								</HashLink>
-							</div>
-						</div>
-					</div>
+						))}
+					</nav>
 				</div>
-
-				<div className="mt-12 pt-6 border-t border-gray-700 flex flex-col sm:flex-row justify-between items-center">
-					<p className="text-sm text-[#A39AC1]">
-						&copy; {new Date().getFullYear()} TaskGenie. All rights reserved.
-					</p>
-					<p className="text-xs text-[#7B7199] mt-2 sm:mt-0">
-						Made with ❤️ by the TaskGenie Team
-					</p>
-				</div>
+				<p className="mt-10 border-t border-white/20 pt-6 text-sm text-white/75">&copy; {new Date().getFullYear()} TaskGenie</p>
+			</div>
 			</div>
 		</footer>
 	);
-};
-
-export default Footer;
+}

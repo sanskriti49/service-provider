@@ -10,14 +10,14 @@ const Alerts = ({ message, type = "success", onClose }) => {
 	}, [onClose]);
 
 	const alertTypeClasses = {
-		success: "bg-green-500 text-white",
-		error: "bg-red-500 text-white",
+		success: "bg-leaf text-white",
+		error: "bg-rust text-white",
 	};
 
 	return (
 		<div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 animate-fade-in-down">
 			<div
-				className={`flex items-center justify-between duration-150 rounded-lg p-4 shadow-lg min-w-[300px] ${alertTypeClasses[type]}`}
+				className={`flex items-center justify-between duration-150 rounded-lg p-4 shadow-soft min-w-[300px] ${alertTypeClasses[type]}`}
 			>
 				<span>{message}</span>
 				<button

@@ -89,7 +89,7 @@ export default function Home() {
 				<ServicesSection />
 			</div>
 			<div ref={detailsRef}>
-				{Details ? <Details /> : <div className="min-h-[6800px] md:min-h-[4400px] px-6 pt-16 text-center text-violet-950">
+				{Details ? <Details /> : <div className="min-h-[4200px] md:min-h-[2800px] px-6 pt-16 text-center text-ink-2">
 					{detailsError ? <div role="alert">This section couldn't load. Check your connection, then <button type="button" onClick={() => window.location.reload()} className="underline cursor-pointer">reload the page</button>.</div>
 						: needDetails && <p role="status">Loading more of TaskGenie…</p>}
 				</div>}

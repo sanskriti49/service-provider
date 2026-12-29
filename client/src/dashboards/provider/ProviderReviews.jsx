@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { Avatar } from "../../ui/kit";
 import { useOutletContext, Link } from "react-router-dom";
 import {
 	Star,
@@ -48,8 +49,8 @@ function Stars({ value, size = 14 }) {
 					size={size}
 					className={
 						n <= value
-							? "fill-amber-300 text-amber-300"
-							: "fill-transparent text-white/20"
+							? "fill-lamp text-lamp"
+							: "fill-transparent text-ink-2"
 					}
 				/>
 			))}
@@ -125,6 +126,8 @@ export default function ProviderReviews() {
 		return () => controller.abort();
 	}, [selectedRating, debouncedSearch, sortOrder, retryTick, user?.id]);
 
+	// Summary and filters appear once there is something to summarise.
+	const hasReviews = reviewsData.total_reviews > 0 || selectedRating !== "all" || Boolean(debouncedSearch);
 	const { total_reviews, average_rating, satisfaction_rate, distribution } =
 		reviewsData;
 
@@ -174,17 +177,17 @@ export default function ProviderReviews() {
 			{/* ───────── Header ───────── */}
 			<header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
 				<div>
-					<h1 className="font-mackinac text-3xl sm:text-4xl font-bold text-white tracking-tight">
+					<h1 className="font-display text-3xl sm:text-4xl text-ink">
 						Reviews
 					</h1>
-					<p className="mt-2 text-sm text-stone-400 max-w-md leading-relaxed">
+					<p className="mt-2 text-sm text-ink-2 max-w-md leading-relaxed">
 						Feedback from customers after completed, OTP-verified bookings.
 					</p>
 				</div>
 				<Link
 					to="/reviews"
 					target="_blank"
-					className="inline-flex items-center gap-1.5 text-sm text-stone-400 hover:text-white transition-colors"
+					className="inline-flex items-center gap-1.5 text-sm text-ink-2 hover:text-ink transition-colors"
 				>
 					View public page
 					<ArrowUpRight size={15} />
@@ -192,16 +195,17 @@ export default function ProviderReviews() {
 			</header>
 
 			{/* ───────── Summary ───────── */}
-			<section className="mt-10 grid lg:grid-cols-12 gap-10 lg:gap-14 pb-10 border-b border-white/[0.06]">
+			{hasReviews && <>
+			<section className="mt-10 grid lg:grid-cols-12 gap-10 lg:gap-14 pb-10 border-b border-line">
 				{/* Score + secondary stats */}
 				<div className="lg:col-span-5">
 					<div className="flex items-end gap-5">
-						<span className="font-mackinac text-7xl font-bold text-white leading-none tabular-nums">
+						<span className="font-display text-7xl font-bold text-ink leading-none tabular-nums">
 							{total_reviews > 0 ? Number(average_rating).toFixed(1) : "–"}
 						</span>
 						<div className="pb-1.5 space-y-1.5">
 							<Stars value={Math.round(average_rating || 0)} size={16} />
-							<p className="text-sm text-stone-400">
+							<p className="text-sm text-ink-2">
 								from {total_reviews.toLocaleString("en-IN")}{" "}
 								{total_reviews === 1 ? "review" : "reviews"}
 							</p>
@@ -210,25 +214,25 @@ export default function ProviderReviews() {
 
 					<dl className="mt-8 grid grid-cols-2 gap-6">
 						<div>
-							<dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-500">
+							<dt className="text-xs font-semibold text-ink-3">
 								Satisfaction
 							</dt>
-							<dd className="mt-1.5 font-mackinac text-2xl font-bold text-white tabular-nums">
+							<dd className="mt-1.5 font-display text-2xl font-bold text-ink tabular-nums">
 								{total_reviews > 0 ? `${satisfaction_rate}%` : "–"}
 							</dd>
-							<p className="mt-0.5 text-xs text-stone-500">
+							<p className="mt-0.5 text-xs text-ink-3">
 								rated 4★ or higher
 							</p>
 						</div>
 						<div>
-							<dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-500">
+							<dt className="text-xs font-semibold text-ink-3">
 								Five-star
 							</dt>
-							<dd className="mt-1.5 font-mackinac text-2xl font-bold text-white tabular-nums">
+							<dd className="mt-1.5 font-display text-2xl font-bold text-ink tabular-nums">
 								{total_reviews > 0 ? `${fiveStarPct}%` : "–"}
 							</dd>
-							<p className="mt-0.5 text-xs text-stone-500">
-								{distribution?.[5] || 0} top-rated reviews
+							<p className="mt-0.5 text-xs text-ink-3">
+								{distribution?.[5] || 0} five-star reviews
 							</p>
 						</div>
 					</dl>
@@ -237,10 +241,10 @@ export default function ProviderReviews() {
 				{/* Distribution (also a filter) */}
 				<div className="lg:col-span-7">
 					<div className="flex items-baseline justify-between mb-3">
-						<h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-500">
+						<h2 className="text-xs font-semibold text-ink-3">
 							Breakdown
 						</h2>
-						<span className="text-xs text-stone-600">
+						<span className="text-xs text-ink-3">
 							Select a row to filter
 						</span>
 					</div>
@@ -258,24 +262,24 @@ export default function ProviderReviews() {
 									}
 									aria-pressed={active}
 									className={`w-full flex items-center gap-4 px-3 py-2 -mx-3 rounded-lg text-sm transition-colors ${
-										active ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
+										active ? "bg-mist" : "hover:bg-mist"
 									}`}
 								>
-									<span className="flex items-center gap-1 w-8 text-stone-300 tabular-nums">
+									<span className="flex items-center gap-1 w-8 text-ink-2 tabular-nums">
 										{stars}
-										<Star size={12} className="fill-amber-300 text-amber-300" />
+										<Star size={12} className="fill-lamp text-lamp" />
 									</span>
-									<div className="flex-1 h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+									<div className="flex-1 h-1.5 rounded-full bg-mist overflow-hidden">
 										<div
 											className={`h-full rounded-full transition-all duration-500 ${
-												active ? "bg-violet-400" : "bg-amber-300/80"
+												active ? "bg-genie" : "bg-lamp"
 											}`}
 											style={{ width: `${pct}%` }}
 										/>
 									</div>
-									<span className="w-16 text-right text-xs text-stone-500 tabular-nums">
+									<span className="w-16 text-right text-xs text-ink-3 tabular-nums">
 										{count}
-										<span className="text-stone-600"> · {pct}%</span>
+										<span className="text-ink-3"> · {pct}%</span>
 									</span>
 								</button>
 							);
@@ -290,7 +294,7 @@ export default function ProviderReviews() {
 					<div className="relative w-full sm:max-w-sm">
 						<Search
 							size={16}
-							className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500"
+							className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3"
 						/>
 						<input
 							type="text"
@@ -298,14 +302,14 @@ export default function ProviderReviews() {
 							onChange={(e) => setSearchQuery(e.target.value)}
 							placeholder="Search by customer, service or keyword"
 							aria-label="Search reviews"
-							className="w-full h-10 pl-10 pr-9 rounded-lg bg-white/[0.04] border border-white/[0.08] text-sm text-white placeholder:text-stone-500 focus:outline-none focus:border-violet-400/60 focus:bg-white/[0.06] transition-colors"
+							className="w-full h-10 pl-10 pr-9 rounded-lg bg-mist border border-line text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-genie/25 focus:bg-mist transition-colors"
 						/>
 						{searchQuery && (
 							<button
 								type="button"
 								onClick={() => setSearchQuery("")}
 								aria-label="Clear search"
-								className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-white transition-colors"
+								className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink transition-colors"
 							>
 								<X size={14} />
 							</button>
@@ -313,17 +317,17 @@ export default function ProviderReviews() {
 					</div>
 
 					<div className="flex items-center gap-2 text-sm">
-						<label htmlFor="sort" className="text-stone-500">
+						<label htmlFor="sort" className="text-ink-3">
 							Sort
 						</label>
 						<select
 							id="sort"
 							value={sortOrder}
 							onChange={(e) => setSortOrder(e.target.value)}
-							className="h-10 px-3 rounded-lg bg-white/[0.04] border border-white/[0.08] text-sm text-stone-200 focus:outline-none focus:border-violet-400/60 cursor-pointer"
+							className="h-10 px-3 rounded-lg bg-mist border border-line text-sm text-ink focus:outline-none focus:border-genie/25 cursor-pointer"
 						>
 							{SORT_OPTIONS.map((o) => (
-								<option key={o.value} value={o.value} className="bg-[#16121f]">
+								<option key={o.value} value={o.value} className="bg-sheet">
 									{o.label}
 								</option>
 							))}
@@ -335,7 +339,7 @@ export default function ProviderReviews() {
 					<div
 						role="tablist"
 						aria-label="Filter by rating"
-						className="inline-flex p-1 rounded-lg bg-white/[0.04] border border-white/[0.07] overflow-x-auto max-w-full"
+						className="inline-flex p-1 rounded-full well overflow-x-auto max-w-full"
 					>
 						{RATING_FILTERS.map((f) => {
 							const active = selectedRating === f.key;
@@ -346,10 +350,10 @@ export default function ProviderReviews() {
 									aria-selected={active}
 									type="button"
 									onClick={() => setSelectedRating(f.key)}
-									className={`shrink-0 h-8 px-3.5 rounded-md text-[13px] font-medium transition-colors ${
+									className={`shrink-0 h-8 px-3.5 rounded-full text-sm font-medium transition-colors ${
 										active
-											? "bg-white text-[#0d0b12]"
-											: "text-stone-400 hover:text-white"
+											? "jelly bg-genie text-white"
+											: "text-ink-2 hover:text-ink"
 									}`}
 								>
 									{f.label}
@@ -362,7 +366,7 @@ export default function ProviderReviews() {
 						<button
 							type="button"
 							onClick={resetFilters}
-							className="inline-flex items-center gap-1.5 text-xs text-violet-300 hover:text-violet-200 underline underline-offset-4 decoration-violet-300/30"
+							className="inline-flex items-center gap-1.5 text-xs text-genie hover:text-genie-deep underline underline-offset-4 decoration-genie"
 						>
 							<RotateCcw size={12} />
 							Clear filters
@@ -370,6 +374,7 @@ export default function ProviderReviews() {
 					)}
 				</div>
 			</section>
+			</>}
 
 			{/* ───────── Reviews ───────── */}
 			<section>
@@ -382,15 +387,15 @@ export default function ProviderReviews() {
 							radius={2}
 							margin={2}
 						/>
-						<p className="text-sm text-stone-500">Loading reviews…</p>
+						<p className="text-sm text-ink-3">Loading reviews…</p>
 					</div>
 				) : error ? (
 					<div className="py-20 text-center max-w-sm mx-auto space-y-4">
-						<p className="text-stone-300">{error}</p>
+						<p className="text-ink-2">{error}</p>
 						<button
 							type="button"
 							onClick={() => setRetryTick((t) => t + 1)}
-							className="inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-white text-[#0d0b12] text-sm font-semibold hover:bg-stone-200 transition-colors"
+							className="inline-flex items-center gap-2 h-10 px-5 rounded-full jelly bg-genie text-white text-sm font-semibold"
 						>
 							<RotateCcw size={14} />
 							Try again
@@ -399,10 +404,10 @@ export default function ProviderReviews() {
 				) : reviews.length === 0 ? (
 					<div className="py-20 text-center max-w-sm mx-auto space-y-4">
 						<ServiceIllustration scene={hasActiveFilter ? "search" : "reviews"} className="mx-auto w-48 h-auto" />
-						<h3 className="font-mackinac text-xl font-bold text-white">
+						<h3 className="font-display text-xl font-bold text-ink">
 							{hasActiveFilter ? "No matching reviews" : "No reviews yet"}
 						</h3>
-						<p className="text-sm text-stone-400 leading-relaxed">
+						<p className="text-sm text-ink-2 leading-relaxed">
 							{hasActiveFilter
 								? "Try a broader search or clear the filters."
 								: "Once customers confirm a completed booking with their OTP, their reviews will show up here."}
@@ -411,7 +416,7 @@ export default function ProviderReviews() {
 							<button
 								type="button"
 								onClick={resetFilters}
-								className="inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-white text-[#0d0b12] text-sm font-semibold hover:bg-stone-200 transition-colors"
+								className="inline-flex items-center gap-2 h-10 px-5 rounded-full jelly bg-genie text-white text-sm font-semibold"
 							>
 								<RotateCcw size={14} />
 								Clear filters
@@ -419,7 +424,7 @@ export default function ProviderReviews() {
 						) : (
 							<Link
 								to="/provider/dashboard/bookings"
-								className="inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-white text-[#0d0b12] text-sm font-semibold hover:bg-stone-200 transition-colors"
+								className="inline-flex items-center gap-2 h-10 px-5 rounded-full jelly bg-genie text-white text-sm font-semibold"
 							>
 								View bookings
 								<ArrowUpRight size={14} />
@@ -428,9 +433,9 @@ export default function ProviderReviews() {
 					</div>
 				) : (
 					<>
-						<p className="mb-4 text-sm text-stone-500">
+						<p className="mb-4 text-sm text-ink-3">
 							Showing{" "}
-							<span className="text-white font-medium">{reviews.length}</span>{" "}
+							<span className="text-ink font-medium">{reviews.length}</span>{" "}
 							{reviews.length === 1 ? "review" : "reviews"}
 						</p>
 
@@ -452,41 +457,29 @@ export default function ProviderReviews() {
 								return (
 									<article
 										key={r.id}
-										className={`review-item relative p-6 rounded-2xl bg-white/[0.03] border transition-colors hover:border-white/[0.14] ${
-											critical ? "border-rose-400/25" : "border-white/[0.07]"
+										className={`review-item relative p-6 rounded-3xl glass  ${
+											critical ? "border-rust/25" : "border-line"
 										}`}
 									>
 										{critical && (
 											<span
 												aria-hidden
-												className="absolute left-0 top-6 bottom-6 w-[3px] rounded-r-full bg-rose-400/70"
+												className="absolute left-0 top-6 bottom-6 w-[3px] rounded-r-full bg-rust-tint"
 											/>
 										)}
 
 										{/* Top row */}
 										<div className="flex items-start justify-between gap-4">
 											<div className="flex items-center gap-3 min-w-0">
-												<div className="w-10 h-10 rounded-full bg-white/[0.08] flex items-center justify-center text-sm font-semibold text-white overflow-hidden shrink-0">
-													{r.customer?.photo ? (
-														<img
-															src={r.customer.photo}
-															alt=""
-															className="w-full h-full object-cover"
-														/>
-													) : (
-														<span>
-															{r.customer?.name?.charAt(0).toUpperCase() || "C"}
-														</span>
-													)}
-												</div>
+												<Avatar name={r.customer?.name || "Customer"} photo={r.customer?.photo} size="h-11 w-11" />
 												<div className="min-w-0">
-													<p className="text-sm font-medium text-white truncate">
+													<p className="text-sm font-medium text-ink truncate">
 														{r.customer?.name || "Verified customer"}
 													</p>
-													<p className="flex items-center gap-1 text-xs text-stone-500">
+													<p className="flex items-center gap-1 text-xs text-ink-3">
 														<BadgeCheck
 															size={12}
-															className="text-emerald-400 shrink-0"
+															className="text-leaf shrink-0"
 														/>
 														Verified booking
 													</p>
@@ -495,14 +488,14 @@ export default function ProviderReviews() {
 
 											<div className="flex flex-col items-end gap-1 shrink-0">
 												<Stars value={rating} />
-												<time className="text-xs text-stone-500">
+												<time className="text-xs text-ink-3">
 													{dateStr}
 												</time>
 											</div>
 										</div>
 
 										{/* Comment */}
-										<p className="mt-5 text-[15px] leading-[1.7] text-stone-200 max-w-3xl">
+										<p className="mt-5 text-[15px] leading-[1.7] text-ink max-w-3xl">
 											{r.comment}
 										</p>
 
@@ -512,7 +505,7 @@ export default function ProviderReviews() {
 												{r.tags.map((tag, i) => (
 													<span
 														key={i}
-														className="px-2.5 py-1 rounded-md bg-white/[0.05] text-[11px] text-stone-400"
+														className="px-2.5 py-1 rounded-md bg-mist text-xs text-ink-2"
 													>
 														{tag}
 													</span>
@@ -521,8 +514,8 @@ export default function ProviderReviews() {
 										)}
 
 										{/* Meta line */}
-										<div className="mt-5 pt-4 border-t border-white/[0.06] flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
-											<span className="text-stone-300 font-medium">
+										<div className="mt-5 pt-4 border-t border-line flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
+											<span className="text-ink-2 font-medium">
 												{r.service_name || "Completed service"}
 											</span>
 											{bookingRef && (

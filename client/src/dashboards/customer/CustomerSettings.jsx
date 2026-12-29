@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Avatar } from "../../ui/kit";
 import { Link, useNavigate } from "react-router-dom";
 import { MotionConfig, motion } from "framer-motion";
 import { ArrowLeft, Eye, EyeOff, LogOut, Navigation } from "lucide-react";
@@ -29,13 +30,13 @@ const initials = (name) => {
 };
 
 const inputCls =
-	"w-full h-11 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3.5 text-sm text-white placeholder:text-stone-600 transition-colors hover:border-white/[0.16] focus:outline-none focus:border-violet-400/50 focus:ring-2 focus:ring-violet-400/20 disabled:opacity-50";
+	"w-full h-11 rounded-lg border border-line bg-sheet px-3.5 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-2 focus:outline-none focus:border-genie/25 focus:ring-2 focus:ring-genie/20 disabled:opacity-50";
 
 const primaryBtn =
-	"bg-gradient-to-r from-violet-400 to-fuchsia-400 text-[#0d0b12] font-semibold hover:brightness-110 shadow-[0_6px_24px_-8px_rgba(167,139,250,0.7)] transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:brightness-100";
+	"bg-genie text-white font-semibold hover:bg-genie-deep transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:brightness-100";
 
 const ghostBtn =
-	"text-stone-300 hover:text-white hover:bg-white/[0.06] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-40 disabled:cursor-not-allowed";
+	"text-ink-2 hover:text-ink hover:bg-mist transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie disabled:opacity-40 disabled:cursor-not-allowed";
 
 const containerVariants = {
 	hidden: {},
@@ -49,21 +50,21 @@ const itemVariants = {
 
 function Spinner() {
 	return (
-		<span className="w-4 h-4 rounded-full border-2 border-[#0d0b12]/30 border-t-[#0d0b12] animate-spin" />
+		<span className="w-4 h-4 rounded-full border-2 border-sheet border-t-mist animate-spin" />
 	);
 }
 
 function Field({ id, label, hint, error, children }) {
 	return (
 		<div>
-			<label htmlFor={id} className="block text-sm text-stone-300 mb-1.5">
+			<label htmlFor={id} className="block font-semibold text-ink mb-1.5">
 				{label}
 			</label>
 			{children}
 			{error ? (
-				<p className="mt-1.5 text-xs text-rose-300">{error}</p>
+				<p className="mt-1.5 text-sm text-rust">{error}</p>
 			) : (
-				hint && <p className="mt-1.5 text-xs text-stone-500">{hint}</p>
+				hint && <p className="mt-1.5 text-sm text-ink-2">{hint}</p>
 			)}
 		</div>
 	);
@@ -86,7 +87,7 @@ function PasswordField({ id, label, value, onChange, autoComplete, error }) {
 					type="button"
 					onClick={() => setShow((s) => !s)}
 					aria-label={show ? "Hide password" : "Show password"}
-					className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md flex items-center justify-center text-stone-500 hover:text-white transition-colors"
+					className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md flex items-center justify-center text-ink-3 hover:text-ink transition-colors"
 				>
 					{show ? <EyeOff size={16} /> : <Eye size={16} />}
 				</button>
@@ -100,12 +101,12 @@ function Section({ title, description, children }) {
 	return (
 		<motion.section
 			variants={itemVariants}
-			className="grid lg:grid-cols-[minmax(0,240px)_minmax(0,1fr)] gap-x-16 gap-y-5 py-9 border-t border-white/[0.07]"
+			className="grid lg:grid-cols-[minmax(0,240px)_minmax(0,1fr)] gap-x-12 gap-y-5 mt-5 rounded-3xl glass p-5 sm:p-7"
 		>
 			<div>
-				<h2 className="font-mackinac text-xl font-bold text-white">{title}</h2>
+				<h2 className="font-display text-xl font-bold text-ink">{title}</h2>
 				{description && (
-					<p className="mt-1.5 text-sm leading-relaxed text-stone-500 max-w-[16rem]">
+					<p className="mt-1.5 text-sm leading-relaxed text-ink-2 max-w-[16rem]">
 						{description}
 					</p>
 				)}
@@ -129,7 +130,7 @@ function Actions({
 				type="button"
 				onClick={onSave}
 				disabled={!dirty || busy || disabled}
-				className={`h-10 min-w-[7.5rem] px-5 inline-flex items-center justify-center rounded-lg text-sm ${primaryBtn}`}
+				className={`min-h-11 min-w-[7.5rem] px-5 inline-flex items-center justify-center rounded-full text-sm ${primaryBtn}`}
 			>
 				{busy ? <Spinner /> : saveLabel}
 			</button>
@@ -378,11 +379,11 @@ export default function CustomerSettings() {
 
 
 	const isGoogle = Boolean(user.isGoogleUser);
-	const tooShort = newPassword.length > 0 && newPassword.length < 6;
+	const tooShort = newPassword.length > 0 && newPassword.length < 8;
 	const mismatch =
 		confirmPassword.length > 0 && newPassword !== confirmPassword;
 	const passwordReady =
-		newPassword.length >= 6 &&
+		newPassword.length >= 8 &&
 		newPassword === confirmPassword &&
 		(isGoogle || currentPassword.length > 0);
 
@@ -416,23 +417,23 @@ export default function CustomerSettings() {
 
 	return (
 		<MotionConfig reducedMotion="user">
-			<div className="min-h-screen bg-[#0d0b12] text-stone-200 bricolage-grotesque antialiased selection:bg-violet-400/30">
+			<div className="min-h-screen text-ink bricolage-grotesque antialiased selection:bg-genie-tint">
 				<div
 					aria-hidden
-					className="fixed inset-x-0 top-0 h-[460px] pointer-events-none bg-[radial-gradient(60%_100%_at_20%_0%,rgba(139,92,246,0.14),transparent_70%),radial-gradient(45%_80%_at_85%_0%,rgba(251,191,36,0.08),transparent_70%)]"
+					className="fixed inset-x-0 top-0 h-[460px] pointer-events-none"
 				/>
 
-				<header className="sticky top-0 z-40 bg-[#0d0b12]/90 backdrop-blur-md border-b border-white/[0.06]">
-					<div className="max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 h-14 flex items-center gap-3">
+				<header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 sm:px-5">
+					<div className="max-w-5xl pointer-events-auto mx-auto px-4 sm:px-5 h-15 rounded-full island flex items-center gap-3">
 						<Link
 							to="/dashboard"
-							className="-ml-2 h-9 px-2 inline-flex items-center gap-2 rounded-md text-sm text-stone-300 hover:text-white hover:bg-white/[0.06] transition-colors"
+							className="-ml-1.5 h-11 px-3 inline-flex items-center gap-2 rounded-full text-[15px] font-semibold text-ink-2 hover:text-ink hover:bg-mist transition-colors"
 						>
 							<ArrowLeft size={17} />
 							Dashboard
 						</Link>
 						<span className="flex-1" />
-						<Logo to="/" size="md" theme="dark" />
+						<Logo to="/" size="md" theme="light" />
 					</div>
 				</header>
 
@@ -443,41 +444,28 @@ export default function CustomerSettings() {
 						animate="show"
 					>
 						<motion.header variants={itemVariants}>
-							<h1 className="font-mackinac text-3xl sm:text-4xl font-bold text-white tracking-tight">
+							<h1 className="font-display text-3xl sm:text-4xl text-ink">
 								Settings
 							</h1>
-							<p className="mt-2 text-sm text-stone-400">
+							<p className="mt-2 text-sm text-ink-2">
 								How you appear, where you're booked, and how you sign in.
 							</p>
 						</motion.header>
 
 						<motion.div
 							variants={itemVariants}
-							className="mt-8 mb-9 flex items-center gap-4"
+							className="mt-7 flex items-center gap-4"
 						>
-							<div className="p-[2px] rounded-full bg-gradient-to-br from-violet-400 via-fuchsia-400 to-amber-300 shrink-0">
-								<div className="w-14 h-14 rounded-full bg-[#1a1428] overflow-hidden flex items-center justify-center text-lg font-semibold text-white">
-									{photo && !photoBroken ? (
-										<img
-											src={photo}
-											alt=""
-											onError={() => setPhotoBroken(true)}
-											className="w-full h-full object-cover"
-										/>
-									) : (
-										initials(user.name || user.email)
-									)}
-								</div>
-							</div>
+							<Avatar name={user.name || user.email} photo={photo} size="h-16 w-16" />
 							<div className="min-w-0 flex-1">
-								<p className="text-base font-medium text-white truncate">
+								<p className="text-base font-medium text-ink truncate">
 									{user.name || "Customer"}
 								</p>
-								<p className="text-sm text-stone-500 truncate">{user.email}</p>
+								<p className="text-sm text-ink-3 truncate">{user.email}</p>
 							</div>
 							<Link
 								to="/account/profile"
-								className="shrink-0 text-sm text-violet-300 hover:text-white transition-colors"
+								className="shrink-0 text-sm text-genie hover:text-ink transition-colors"
 							>
 								View profile
 							</Link>
@@ -532,13 +520,13 @@ export default function CustomerSettings() {
 						>
 							{emailStep === "view" ? (
 								<div className="flex items-center justify-between gap-4">
-									<p className="text-sm text-white truncate">
+									<p className="text-sm text-ink truncate">
 										{user.email || "No email on file"}
 									</p>
 									<button
 										type="button"
 										onClick={() => setEmailStep("enter")}
-										className={`shrink-0 h-9 px-4 rounded-lg border border-white/[0.12] text-sm ${ghostBtn}`}
+										className={`shrink-0 h-9 px-4 rounded-lg border border-line-2 text-sm ${ghostBtn}`}
 									>
 										Change email
 									</button>
@@ -583,7 +571,7 @@ export default function CustomerSettings() {
 												type="button"
 												onClick={sendCode}
 												disabled={busy === "email" || !newEmail.trim()}
-												className={`h-10 min-w-[7.5rem] px-5 inline-flex items-center justify-center rounded-lg text-sm ${primaryBtn}`}
+												className={`min-h-11 min-w-[7.5rem] px-5 inline-flex items-center justify-center rounded-full text-sm ${primaryBtn}`}
 											>
 												{busy === "email" ? <Spinner /> : "Send code"}
 											</button>
@@ -593,7 +581,7 @@ export default function CustomerSettings() {
 													type="button"
 													onClick={verifyEmail}
 													disabled={busy === "email" || !otp.trim()}
-													className={`h-10 min-w-[7.5rem] px-5 inline-flex items-center justify-center rounded-lg text-sm ${primaryBtn}`}
+													className={`min-h-11 min-w-[7.5rem] px-5 inline-flex items-center justify-center rounded-full text-sm ${primaryBtn}`}
 												>
 													{busy === "email" ? <Spinner /> : "Update email"}
 												</button>
@@ -629,7 +617,7 @@ export default function CustomerSettings() {
 									<div className="flex items-center justify-between gap-3 mb-1.5">
 										<label
 											htmlFor="st-region"
-											className="text-sm text-stone-300"
+											className="text-sm text-ink-2"
 										>
 											City and state
 										</label>
@@ -637,7 +625,7 @@ export default function CustomerSettings() {
 											type="button"
 											onClick={detectLocation}
 											disabled={locating}
-											className="inline-flex items-center gap-1.5 text-xs text-violet-300 hover:text-white transition-colors disabled:opacity-60"
+											className="inline-flex items-center gap-1.5 text-xs text-genie hover:text-ink transition-colors disabled:opacity-60"
 										>
 											<Navigation size={12} />
 											{locating ? "Locating…" : "Use my location"}
@@ -686,7 +674,7 @@ export default function CustomerSettings() {
 							description={
 								isGoogle
 									? "You signed in with Google. Set a password to also sign in with your email."
-									: "Use at least 6 characters."
+									: "Use at least 8 characters."
 							}
 						>
 							<div className="space-y-4">
@@ -705,7 +693,7 @@ export default function CustomerSettings() {
 									value={newPassword}
 									onChange={(e) => setNewPassword(e.target.value)}
 									autoComplete="new-password"
-									error={tooShort ? "Use at least 6 characters." : null}
+									error={tooShort ? "Use at least 8 characters." : null}
 								/>
 								<PasswordField
 									id="st-confirm"
@@ -732,7 +720,7 @@ export default function CustomerSettings() {
 							<button
 								type="button"
 								onClick={() => setShowLogoutConfirm(true)}
-								className="h-10 px-5 inline-flex items-center gap-2 rounded-lg border border-rose-400/25 text-sm font-medium text-rose-300 hover:bg-rose-400/10 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-300"
+								className="h-10 px-5 inline-flex items-center gap-2 rounded-lg border border-rust/25 text-sm font-medium text-rust hover:bg-rust-tint transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rust"
 							>
 								<LogOut size={15} />
 								Sign out

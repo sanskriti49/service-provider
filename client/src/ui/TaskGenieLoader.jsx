@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from "react";
+import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
 	motion as Motion,
@@ -15,23 +15,19 @@ import Logo from "./Logo";
  * wiggles, glows, and flares a burst of stardust from its spout. Tapping the
  * lamp triggers the same moment on demand.
  *
- * One line of story copy plus four sparkles that light up as the wish moves
- * along. The sparkles advance on a timer, or follow `progress` (0-100) when
- * the caller knows how far along things are. No other text on purpose: a
- * loader should say one thing.
+ * One line of copy, and a bar only when the caller knows the real `progress`.
  *
  * Props
  *  - fullScreen  portal to <body> as a fixed overlay (default) or render inline
  *  - message     overrides the story copy
  *  - submessage  optional real context only (e.g. "Uploading photo 2 of 3")
- *  - progress    optional 0-100, switches the ribbon + wishes to determinate mode
+ *  - progress    optional 0-100, shows a progress bar
  */
 
 const STAGES = [
-	"Every great task starts with a little magic.",
-	"Finding the right hands for the job.",
-	"Putting the pieces together.",
-	"Your wish is taking shape.",
+	"Rubbing the lamp.",
+	"The genie's on the way.",
+	"Still going. Slow connections take a moment.",
 ];
 
 const STAGE_INTERVAL_MS = 3600;
@@ -50,7 +46,7 @@ const BURST = Array.from({ length: 9 }, (_, i) => {
 		dy: Math.sin(angle) * distance,
 		size: 9 + (i % 3) * 3,
 		delay: i * 0.035,
-		color: ["text-amber-200", "text-fuchsia-200", "text-violet-200"][i % 3],
+		color: ["text-lamp", "text-genie", "text-lamp"][i % 3],
 	};
 });
 
@@ -62,7 +58,7 @@ const DUST = [
 		size: 6,
 		duration: 3.6,
 		delay: 0,
-		color: "text-amber-200",
+		color: "text-lamp",
 	},
 	{
 		x: 6,
@@ -70,7 +66,7 @@ const DUST = [
 		size: 8,
 		duration: 4.2,
 		delay: 1.1,
-		color: "text-violet-200",
+		color: "text-genie",
 	},
 	{
 		x: 30,
@@ -78,7 +74,7 @@ const DUST = [
 		size: 5,
 		duration: 3.9,
 		delay: 2.2,
-		color: "text-fuchsia-200",
+		color: "text-genie",
 	},
 	{
 		x: -8,
@@ -86,24 +82,14 @@ const DUST = [
 		size: 5,
 		duration: 4.5,
 		delay: 2.9,
-		color: "text-amber-100",
+		color: "text-lamp",
 	},
 ];
 
-const WAVE =
-	"M4 12 C 24 2, 44 22, 64 12 S 104 2, 124 12 S 164 22, 184 12 S 216 2, 236 12";
+const STAR = "polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%)";
 
 function Sparkle({ className = "" }) {
-	return (
-		<svg
-			viewBox="0 0 24 24"
-			aria-hidden="true"
-			className={className}
-			fill="currentColor"
-		>
-			<path d="M12 0c.9 7 5 11.1 12 12-7 .9-11.1 5-12 12-.9-7-5-11.1-12-12C7 11.1 11.1 7 12 0z" />
-		</svg>
-	);
+	return <span aria-hidden="true" className={`block bg-current ${className}`} style={{ clipPath: STAR }} />;
 }
 
 function Burst() {
@@ -187,89 +173,6 @@ function WishDust() {
 	);
 }
 
-// A wavy ribbon of smoke. Indeterminate: a comet of smoke travels along it.
-// Determinate: the ribbon fills left to right with `progress`.
-function SmokeRibbon({ progress, reduced }) {
-	const gradientId = `tg-ribbon-${useId().replace(/:/g, "")}`;
-	const determinate = typeof progress === "number";
-
-	let motionProps;
-	if (determinate) {
-		motionProps = {
-			initial: reduced ? false : { pathLength: 0 },
-			animate: { pathLength: progress / 100 },
-			transition: { duration: reduced ? 0 : 0.6, ease: "easeOut" },
-		};
-	} else if (reduced) {
-		motionProps = {
-			initial: false,
-			animate: { pathLength: 0.35, pathOffset: 0.3 },
-			transition: { duration: 0 },
-		};
-	} else {
-		motionProps = {
-			initial: { pathLength: 0.02, pathOffset: 0 },
-			animate: {
-				pathLength: [0.02, 0.3, 0.3, 0.02],
-				pathOffset: [0, 0.35, 0.7, 0.98],
-			},
-			transition: {
-				duration: 2.6,
-				repeat: Infinity,
-				ease: "easeInOut",
-				times: [0, 0.4, 0.7, 1],
-			},
-		};
-	}
-
-	return (
-		<svg
-			viewBox="0 0 240 24"
-			className="h-6 w-60 overflow-visible"
-			aria-hidden="true"
-		>
-			<defs>
-				<linearGradient
-					id={gradientId}
-					gradientUnits="userSpaceOnUse"
-					x1="0"
-					y1="0"
-					x2="240"
-					y2="0"
-				>
-					<stop offset="0%" stopColor="#c4b5fd" />
-					<stop offset="55%" stopColor="#f5d0fe" />
-					<stop offset="100%" stopColor="#fde68a" />
-				</linearGradient>
-			</defs>
-			<path
-				d={WAVE}
-				fill="none"
-				stroke="rgba(196,181,253,0.16)"
-				strokeWidth="2"
-				strokeLinecap="round"
-			/>
-			<Motion.path
-				d={WAVE}
-				fill="none"
-				stroke={`url(#${gradientId})`}
-				strokeWidth="6"
-				strokeLinecap="round"
-				style={{ filter: "blur(4px)", opacity: 0.45 }}
-				{...motionProps}
-			/>
-			<Motion.path
-				d={WAVE}
-				fill="none"
-				stroke={`url(#${gradientId})`}
-				strokeWidth="2.5"
-				strokeLinecap="round"
-				{...motionProps}
-			/>
-		</svg>
-	);
-}
-
 export default function TaskGenieLoader({
 	fullScreen = true,
 	message,
@@ -294,7 +197,7 @@ export default function TaskGenieLoader({
 	useEffect(() => {
 		if (reduced || hasProgress) return;
 		const timer = window.setInterval(() => {
-			setTimedStage((previous) => (previous + 1) % STAGES.length);
+			setTimedStage((previous) => Math.min(previous + 1, STAGES.length - 1));
 		}, STAGE_INTERVAL_MS);
 		return () => window.clearInterval(timer);
 	}, [reduced, hasProgress]);
@@ -344,8 +247,8 @@ export default function TaskGenieLoader({
 			transition={{ duration: reduced ? 0 : 0.2 }}
 			className={
 				fullScreen
-					? "fixed inset-0 z-[99999] flex select-none flex-col items-center justify-center overflow-hidden bg-[#0B0718] px-5"
-					: `relative flex min-h-[55vh] w-full select-none flex-col items-center justify-center overflow-hidden rounded-3xl bg-[#0B0718] px-5 py-12 ${className}`
+					? "fixed inset-0 z-[99999] flex select-none flex-col items-center justify-center overflow-hidden bg-paper bg-[url(/images/background.webp)] bg-cover px-5"
+					: `relative flex min-h-[55vh] w-full select-none flex-col items-center justify-center overflow-hidden rounded-3xl px-5 py-12 ${className}`
 			}
 		>
 			{/* Rotating decorative copy should not repeat live announcements. */}
@@ -389,7 +292,7 @@ export default function TaskGenieLoader({
 					/>
 
 					<Motion.div
-						className="pointer-events-none absolute bottom-1 left-1/2 h-2 w-28 rounded-full bg-violet-300/20 blur-md"
+						className="pointer-events-none absolute bottom-1 left-1/2 h-2 w-28 rounded-full bg-genie/20 blur-md"
 						style={{ x: "-50%" }}
 						initial={reduced ? false : { scaleX: 1, opacity: 0.65 }}
 						animate={
@@ -428,7 +331,7 @@ export default function TaskGenieLoader({
 				</div>
 
 				<div className="mt-4" aria-hidden="true">
-					<Logo variant="wordmark" size="lg" theme="dark" />
+					<Logo variant="wordmark" size="lg" theme="light" />
 				</div>
 
 				<div
@@ -446,44 +349,21 @@ export default function TaskGenieLoader({
 								reduced ? undefined : { opacity: 0, y: -4, filter: "blur(4px)" }
 							}
 							transition={{ duration: reduced ? 0 : 0.3 }}
-							className="text-base italic leading-relaxed text-violet-100/90 sm:text-[17px]"
-							style={{
-								fontFamily: "P22Mackinac, 'P22 Mackinac Pro', Georgia, serif",
-							}}
+							className="text-base leading-relaxed text-ink-2 sm:text-[17px]"
 						>
 							{currentMessage}
 						</Motion.p>
 					</AnimatePresence>
 				</div>
 
-				<div className="mt-2" aria-hidden="true">
-					<SmokeRibbon progress={pct} reduced={reduced} />
-				</div>
-
-				{/* Four sparkles: lit = current, soft = done, dim = still to come. */}
-				<ol
-					className="mt-4 flex items-center justify-center gap-5"
-					aria-hidden="true"
-				>
-					{STAGES.map((_, index) => {
-						const active = index === stageIndex;
-						const done = index < stageIndex;
-						return (
-							<li key={index}>
-								<Motion.span
-									className={`block ${active ? "text-amber-200" : done ? "text-violet-300/70" : "text-violet-300/25"}`}
-									animate={{ scale: active ? 1.4 : 1 }}
-									transition={{ duration: reduced ? 0 : 0.35, ease: "easeOut" }}
-								>
-									<Sparkle className="h-3 w-3" />
-								</Motion.span>
-							</li>
-						);
-					})}
-				</ol>
+				{hasProgress && (
+					<div className="mt-3 h-2.5 w-60 overflow-hidden rounded-full well" aria-hidden="true">
+						<div className="h-full rounded-full bg-genie transition-[width] duration-500" style={{ width: `${pct}%` }} />
+					</div>
+				)}
 
 				{submessage && (
-					<p className="mt-3 max-w-xs text-center text-xs leading-relaxed text-slate-400">
+					<p className="mt-3 max-w-xs text-center text-xs leading-relaxed text-ink-2">
 						{submessage}
 					</p>
 				)}

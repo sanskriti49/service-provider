@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import api from "../../api/axiosInstance";
 
 const endpoint = "/api/bookings";
-const panel = "space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-5";
-const button = "rounded-lg border border-violet-400/30 px-3 py-2 text-sm font-semibold text-violet-200 hover:bg-violet-400/15 disabled:opacity-50";
+const panel = "space-y-3 rounded-2xl border border-line bg-mist p-4 sm:p-5";
+const button = "rounded-lg border border-genie/25 px-3 py-2 text-sm font-semibold text-genie hover:bg-genie-tint disabled:opacity-50";
 const formatMoney = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const money = (paise) => formatMoney.format(paise / 100);
 const dateLabel = (date) => new Intl.DateTimeFormat("en-IN", {
@@ -81,21 +81,21 @@ function ReplacementOptions({ bookingId }) {
 	if (result?.original.replacement_id) {
 		const { replacement_status: status, replacement_provider_name: name,
 			replacement_can_retry: canRetry } = result.original;
-		return <div className="space-y-2 text-sm text-slate-200" role="status">
+		return <div className="space-y-2 text-sm text-ink" role="status">
 			<p>Replacement with {name} · {status === "pending" ? "Awaiting provider acceptance" : status.replaceAll("_", " ")}</p>
 			{canRetry && <Link className={`${button} inline-block`} to={`?tab=recovery&replacement=${replacementId}`}>
 				Try another provider
 			</Link>}
-			<Link className="text-violet-300 underline" to={`?tab=${["cancelled", "expired", "completed", "no_show"].includes(status) ? "history" : "upcoming"}`}>
+			<Link className="text-genie underline" to={`?tab=${["cancelled", "expired", "completed", "no_show"].includes(status) ? "history" : "upcoming"}`}>
 				View bookings
 			</Link>
-			{status === "cancelled" && !canRetry && <Link className="block text-violet-300 underline" to="/services">Browse services</Link>}
+			{status === "cancelled" && !canRetry && <Link className="block text-genie underline" to="/services">Browse services</Link>}
 		</div>;
 	}
 
 	const original = result?.original;
 	return (
-		<div className="space-y-4 text-sm text-slate-200">
+		<div className="space-y-4 text-sm text-ink">
 			{result?.window && (
 				<div className="flex flex-wrap items-end gap-3">
 					<label className="grid gap-1">
@@ -103,31 +103,31 @@ function ReplacementOptions({ bookingId }) {
 						<input type="date" value={date || result.date || result.window.preferred}
 							min={result.window.min} max={result.window.max} disabled={saving}
 							onChange={(event) => search(event.target.value)}
-							className="rounded-lg border border-white/20 bg-[#1c122b] p-2 scheme-dark" />
+							className="rounded-lg border border-line-2 bg-sheet p-2 scheme-dark" />
 					</label>
 					<button type="button" className={button} disabled={saving} onClick={() => search(date)}>Refresh options</button>
 				</div>
 			)}
 			{error && (
 				<div className="space-y-2">
-					<p role="alert" className="text-rose-300">{error}</p>
+					<p role="alert" className="text-rust">{error}</p>
 					{!result && <button type="button" className={button} onClick={() => search(date)}>Try again</button>}
 				</div>
 			)}
 			{!error && !result?.options && <p role="status">Checking providers and travel availability…</p>}
-			{result?.payment_block && <p className="rounded-lg bg-amber-400/10 p-3 text-amber-200">{result.payment_block}</p>}
+			{result?.payment_block && <p className="rounded-lg bg-lamp-tint p-3 text-lamp-ink">{result.payment_block}</p>}
 			{result?.options?.length === 0 && <p>No matching providers showed availability for this date. Try another date or keep the cancellation.</p>}
 			{result?.options?.length > 0 && (
 				<div className="grid gap-3 sm:grid-cols-2">
 					{result.options.map((provider) => (
-						<div key={provider.provider_id} className="space-y-2 rounded-xl border border-white/10 p-3">
-							<p className="font-semibold text-white">{provider.name} · {money(provider.price_paise)}</p>
-							<p className="text-slate-300">{priceDifference(provider.price_paise, original.price_paise)}</p>
+						<div key={provider.provider_id} className="space-y-2 rounded-xl border border-line p-3">
+							<p className="font-semibold text-ink">{provider.name} · {money(provider.price_paise)}</p>
+							<p className="text-ink-2">{priceDifference(provider.price_paise, original.price_paise)}</p>
 							<div className="flex flex-wrap gap-2">
 								{[...provider.slots].sort((a, b) => Number(b.same_time) - Number(a.same_time)).map((slot) => {
 									const active = selection?.provider.provider_id === provider.provider_id && selection.slot.start === slot.start;
 									return <button type="button" key={slot.start}
-										className={`${button} ${active ? "bg-violet-400/25 ring-1 ring-violet-300" : ""}`}
+										className={`${button} ${active ? "bg-genie-tint ring-1 ring-genie/25" : ""}`}
 										aria-pressed={active} disabled={saving || Boolean(confirmationError)}
 										onClick={() => setSelection({ provider, slot })}>
 										{slot.start}–{slot.end}{slot.same_time ? " · Original time" : ""}
@@ -138,22 +138,22 @@ function ReplacementOptions({ bookingId }) {
 					))}
 				</div>
 			)}
-			{result?.options && result.partial && <p className="text-slate-400">Some providers were outside this search or could not be checked.</p>}
-			{confirmationError && <p role="alert" className="text-rose-300">{confirmationError} Use Refresh options to check again.</p>}
+			{result?.options && result.partial && <p className="text-ink-2">Some providers were outside this search or could not be checked.</p>}
+			{confirmationError && <p role="alert" className="text-rust">{confirmationError} Use Refresh options to check again.</p>}
 			{selection && (
-				<div className="space-y-2 rounded-xl border border-violet-400/30 bg-violet-500/10 p-3">
+				<div className="space-y-2 rounded-xl border border-genie/25 bg-genie-tint p-3">
 					<p><strong>{selection.provider.name}</strong> · {dateLabel(result.date)}, {selection.slot.start} IST</p>
 					<p>Pay {money(selection.provider.price_paise)} after service. Your request reserves this slot and awaits provider acceptance.</p>
-					<button type="button" className={`${button} bg-violet-400/15`} disabled={saving || Boolean(result.payment_block)} onClick={confirm}>
+					<button type="button" className={`${button} bg-genie-tint`} disabled={saving || Boolean(result.payment_block)} onClick={confirm}>
 						{saving ? "Reserving…" : `Confirm replacement for ${money(selection.provider.price_paise)}`}
 					</button>
 				</div>
 			)}
-			<p className="text-slate-400">
+			<p className="text-ink-2">
 				Your original booking is already cancelled. You can leave it cancelled without choosing a replacement.
 				{original?.payment_method === "online" && " Track the original payment in Refunds below."}
 			</p>
-			<Link className="text-violet-300 underline" to="/services">Browse services</Link>
+			<Link className="text-genie underline" to="/services">Browse services</Link>
 		</div>
 	);
 }
@@ -187,20 +187,22 @@ export default function BookingReplacementRecovery({ selectedId }) {
 		return () => window.removeEventListener("app:notification", onStatusChange);
 	}, []);
 
+	// Nothing cancelled: stay out of the way.
+	if (!error && !bookingId && !items?.length) return null;
+
 	return (
 		<section className={`mb-5 ${panel}`} aria-label="Provider cancellations">
-			<h2 className="font-bold text-white">Provider cancellations</h2>
+			<h2 className="font-display text-2xl text-ink">Your provider cancelled</h2>
 			{error && <>
-				<p role="alert" className="text-sm text-rose-300">{error}</p>
+				<p role="alert" className="text-sm text-rust">{error}</p>
 				<button type="button" className={button} onClick={() => { setError(""); setRefresh((value) => value + 1); }}>Try again</button>
 			</>}
-			{!items && !error && <p className="text-sm text-slate-300" role="status">Loading cancelled appointments…</p>}
-			{items?.length === 0 && !bookingId && <p className="text-sm text-slate-300">There are no provider cancellations to recover.</p>}
+			{!items && !error && <p className="text-sm text-ink-2" role="status">Loading cancelled appointments…</p>}
 			{items?.map((item) => (
 				<article key={item.booking_id} className={panel}>
-					<p className="font-semibold text-white">{item.service_name || "Service appointment"} · {dateLabel(item.date)}, {item.start_time} IST</p>
-					<p className="text-sm text-slate-300">{item.provider_name} cancelled. {item.cancellation_reason}</p>
-					{item.price_paise != null && <p className="text-sm text-slate-400">Original price {money(item.price_paise)}</p>}
+					<p className="font-semibold text-ink">{item.service_name || "Service appointment"} · {dateLabel(item.date)}, {item.start_time} IST</p>
+					<p className="text-sm text-ink-2">{item.provider_name} cancelled. {item.cancellation_reason}</p>
+					{item.price_paise != null && <p className="text-sm text-ink-2">Original price {money(item.price_paise)}</p>}
 					{bookingId === item.booking_id ? <ReplacementOptions bookingId={item.booking_id} /> : (
 						<Link className={`${button} inline-block`} to={`?tab=recovery&replacement=${item.booking_id}`}>
 							{item.replacement_id ? "View replacement" : "Find a replacement"}

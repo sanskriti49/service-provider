@@ -99,10 +99,10 @@ export default function ChatReportModal({
 						<ChevronLeft size={20} />
 					</button>
 					<div>
-						<h3 id="report-title" className="text-sm font-semibold text-white">
+						<h3 id="report-title" className="text-sm font-semibold text-ink">
 							Report Conversation
 						</h3>
-						<p className="text-[11px] text-stone-400">
+						<p className="text-xs text-ink-2">
 							Confidential Trust & Safety review
 						</p>
 					</div>
@@ -120,13 +120,13 @@ export default function ChatReportModal({
 
 			{submitted ? (
 				<div className="tg-report-success">
-					<div className="w-14 h-14 rounded-2xl bg-green-500/10 border border-green-500/20 text-green-400 flex items-center justify-center mb-4 shadow-lg shadow-green-950/40">
+					<div className="w-14 h-14 rounded-2xl bg-leaf-tint border border-leaf/25 text-leaf flex items-center justify-center mb-4 shadow-soft">
 						<CheckCircle2 size={30} />
 					</div>
-					<h4 className="text-lg font-bold text-white mb-2">
+					<h4 className="text-lg font-bold text-ink mb-2">
 						Report Submitted
 					</h4>
-					<p className="text-xs text-stone-300 leading-relaxed max-w-xs mb-6">
+					<p className="text-xs text-ink-2 leading-relaxed max-w-xs mb-6">
 						We've received your report and will review the conversation. Thanks
 						for helping keep TaskGenie safe.
 					</p>
@@ -151,14 +151,14 @@ export default function ChatReportModal({
 					<div className="tg-report-body">
 						{/* Context banner */}
 						<div className="tg-report-card">
-							<div className="w-8 h-8 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center flex-shrink-0">
+							<div className="w-8 h-8 rounded-lg bg-rust-tint border border-rust/25 text-rust flex items-center justify-center flex-shrink-0">
 								<ShieldAlert size={16} />
 							</div>
 							<div className="min-w-0 flex-1 text-sm">
-								<p className="font-medium text-stone-200">
+								<p className="font-medium text-ink">
 									Reporting {peer} ({peerRoleLabel})
 								</p>
-								<p className="text-[11.5px] text-stone-400 mt-0.5 truncate">
+								<p className="text-xs text-ink-2 mt-0.5 truncate">
 									Booking #{booking.booking_id.slice(0, 8).toUpperCase()} •{" "}
 									{booking.service_name || "Scheduled service"}
 								</p>
@@ -166,14 +166,14 @@ export default function ChatReportModal({
 						</div>
 
 						{error && (
-							<div className="flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-xs">
+							<div className="flex items-center gap-2 p-3 rounded-xl bg-rust-tint border border-rust/25 text-rust text-xs">
 								<AlertCircle size={15} className="flex-shrink-0" />
 								<span>{error}</span>
 							</div>
 						)}
 
 						<div>
-							<label className="block text-xs font-semibold text-stone-300 uppercase tracking-wider mb-2.5">
+							<label className="block text-xs font-semibold text-ink-2 mb-2.5">
 								Select Reason
 							</label>
 							<div className="space-y-2">
@@ -190,10 +190,10 @@ export default function ChatReportModal({
 												{isSelected && <div className="tg-report-radio-dot" />}
 											</div>
 											<div className="flex-1 min-w-0">
-												<p className="text-sm font-semibold text-white">
+												<p className="text-sm font-semibold text-ink">
 													{reason.label}
 												</p>
-												<p className="text-[12px] text-stone-300 mt-0.5 leading-snug">
+												<p className="text-xs text-ink-2 mt-0.5 leading-snug">
 													{reason.description}
 												</p>
 											</div>
@@ -207,14 +207,14 @@ export default function ChatReportModal({
 							<div className="flex items-center justify-between mb-1.5">
 								<label
 									htmlFor="report-details"
-									className="text-xs font-semibold text-stone-300 uppercase tracking-wider"
+									className="text-xs font-semibold text-ink-2"
 								>
 									Additional details{" "}
-									<span className="text-stone-500 font-normal lowercase">
+									<span className="text-ink-3 font-normal lowercase">
 										(optional)
 									</span>
 								</label>
-								<span className="text-[10px] text-stone-500">
+								<span className="text-xs text-ink-3">
 									{details.length}/1000
 								</span>
 							</div>
@@ -228,10 +228,10 @@ export default function ChatReportModal({
 							/>
 						</div>
 
-						<p className="text-[11.5px] text-stone-400 leading-relaxed flex items-start gap-1.5 pt-1">
+						<p className="text-xs text-ink-2 leading-relaxed flex items-start gap-1.5 pt-1">
 							<ShieldAlert
 								size={13}
-								className="text-violet-400 flex-shrink-0 mt-0.5"
+								className="text-genie flex-shrink-0 mt-0.5"
 							/>
 							<span>
 								Your report is private. Our team can review this chat to

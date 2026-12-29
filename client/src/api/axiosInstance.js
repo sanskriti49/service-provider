@@ -1,6 +1,7 @@
 import axios from "axios";
 import { apiCache } from "../utils/apiCache";
 
+import { rememberReturn } from "../utils/returnTo";
 import { API_URL as BASE_URL } from "../config";
 
 const api = axios.create({
@@ -32,13 +33,16 @@ api.interceptors.response.use(
 		return response;
 	},
 	(error) => {
-		if (error.response && error.response.status === 401) {
+		// These answer 401 for a mistyped password or code, which doesn't mean the session ended.
+		const wrongCredentials = /^\/api\/auth\/(login|google|update-password)\b/.test(error.config?.url || "");
+		if (error.response?.status === 401 && !wrongCredentials) {
 			console.warn("Session expired or unauthorized. Clearing credentials...");
 
 			localStorage.removeItem("token");
 			localStorage.removeItem("user");
 
 			if (window.location.pathname !== "/login") {
+				rememberReturn(window.location);
 				window.location.href = "/login";
 			}
 		}

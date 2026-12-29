@@ -30,7 +30,9 @@ import { toast } from "sonner";
 import api from "../../api/axiosInstance";
 import { useAuth } from "../../contexts/AuthContext";
 import ConfirmDialog from "../../ui/ConfirmDialog";
+import { Avatar } from "../../ui/kit";
 import Logo from "../../ui/Logo";
+import { formatTime } from "../../utils/format";
 import SavedAddressesModal from "./SavedAddressesModal";
 import SavedPaymentsModal from "./SavedPaymentsModal";
 import FeedbackModal from "./FeedbackModal";
@@ -47,17 +49,17 @@ const formatINR = (n) =>
 const ACTIVE_STATUSES = ["pending", "booked", "confirmed", "in_progress"];
 
 const STATUS = {
-	pending: { label: "Pending", dot: "bg-amber-300", text: "text-amber-200" },
-	booked: { label: "Confirmed", dot: "bg-violet-300", text: "text-violet-200" },
+	pending: { label: "Pending", dot: "bg-lamp", text: "text-lamp-ink" },
+	booked: { label: "Confirmed", dot: "bg-genie", text: "text-genie" },
 	confirmed: {
 		label: "Confirmed",
-		dot: "bg-violet-300",
-		text: "text-violet-200",
+		dot: "bg-genie",
+		text: "text-genie",
 	},
 	in_progress: {
 		label: "In progress",
-		dot: "bg-sky-300",
-		text: "text-sky-200",
+		dot: "bg-sea",
+		text: "text-sea",
 	},
 };
 
@@ -91,7 +93,7 @@ function relativeDay(dateStr) {
 }
 
 const primaryBtn =
-	"bg-gradient-to-r from-violet-400 to-fuchsia-400 text-[#0d0b12] font-semibold hover:brightness-110 shadow-[0_6px_24px_-8px_rgba(167,139,250,0.7)] transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300";
+	"bg-genie text-white font-semibold hover:bg-genie-deep transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie";
 
 const containerVariants = {
 	hidden: {},
@@ -104,45 +106,19 @@ const itemVariants = {
 
 /* One meaning-colour per icon chip, same tones as the dashboard */
 const TONES = {
-	sky: "bg-sky-300/12 text-sky-300",
-	emerald: "bg-emerald-300/12 text-emerald-300",
-	amber: "bg-amber-300/12 text-amber-300",
-	violet: "bg-violet-300/12 text-violet-300",
-	fuchsia: "bg-fuchsia-300/12 text-fuchsia-300",
+	sky: "bg-sea-tint text-sea",
+	emerald: "bg-leaf-tint text-leaf",
+	amber: "bg-lamp-tint text-lamp-ink",
+	violet: "bg-genie-tint text-genie",
+	fuchsia: "bg-genie-tint text-genie",
 };
 
-
-function Avatar({ user }) {
-	const [broken, setBroken] = useState(false);
-	return (
-		<div className="relative shrink-0">
-			<div className="p-[3px] rounded-full bg-gradient-to-br from-violet-400 via-fuchsia-400 to-amber-300">
-				<div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#1a1428] overflow-hidden flex items-center justify-center text-3xl font-semibold text-white">
-					{user?.photo && !broken ? (
-						<img
-							src={user.photo}
-							alt=""
-							onError={() => setBroken(true)}
-							className="w-full h-full object-cover"
-						/>
-					) : (
-						<span>{user?.name?.[0]?.toUpperCase() || "C"}</span>
-					)}
-				</div>
-			</div>
-			<span
-				aria-hidden
-				className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 ring-[3px] ring-[#0d0b12]"
-			/>
-		</div>
-	);
-}
 
 function Fact({ label, children }) {
 	return (
 		<div className="min-w-0">
-			<dt className="text-xs text-stone-500">{label}</dt>
-			<dd className="mt-1.5 text-sm text-white">{children}</dd>
+			<dt className="text-xs text-ink-3">{label}</dt>
+			<dd className="mt-1.5 text-sm text-ink">{children}</dd>
 		</div>
 	);
 }
@@ -170,24 +146,24 @@ function IdentityTicket({ user }) {
 			: "–";
 
 	return (
-		<div className="relative rounded-2xl border border-white/[0.09] bg-gradient-to-b from-white/[0.06] to-white/[0.02] h-full">
+		<div className="relative rounded-3xl glass h-full">
 			<div className="p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center gap-5">
-				<Avatar user={user} />
+				<Avatar name={user?.name || "?"} photo={user?.photo} size="h-24 w-24" />
 
 				<div className="min-w-0 flex-1">
-					<h2 className="font-mackinac text-2xl sm:text-3xl font-bold text-white tracking-tight truncate">
+					<h2 className="font-display text-2xl sm:text-3xl font-bold text-ink tracking-tight truncate">
 						{user?.name || "Customer"}
 					</h2>
-					<div className="mt-2 flex flex-col gap-1 text-sm text-stone-400">
+					<div className="mt-2 flex flex-col gap-1 text-sm text-ink-2">
 						{user?.email && (
 							<p className="flex items-center gap-2 min-w-0">
-								<Mail size={14} className="shrink-0 text-stone-500" />
+								<Mail size={14} className="shrink-0 text-ink-3" />
 								<span className="truncate">{user.email}</span>
 							</p>
 						)}
 						{user?.phone && (
 							<p className="flex items-center gap-2">
-								<Phone size={14} className="shrink-0 text-stone-500" />
+								<Phone size={14} className="shrink-0 text-ink-3" />
 								{user.phone}
 							</p>
 						)}
@@ -196,7 +172,7 @@ function IdentityTicket({ user }) {
 
 				<Link
 					to="/account/settings"
-					className="self-start sm:self-center h-9 px-3.5 inline-flex items-center gap-2 rounded-lg border border-white/[0.12] text-sm text-stone-200 hover:bg-white/[0.06] hover:text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"
+					className="self-start sm:self-center h-9 px-3.5 inline-flex items-center gap-2 rounded-lg border border-line-2 text-sm text-ink hover:bg-mist hover:text-ink transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie"
 				>
 					<Pencil size={14} />
 					Edit profile
@@ -205,15 +181,7 @@ function IdentityTicket({ user }) {
 
 			{/* Perforation */}
 			<div className="relative">
-				<div className="mx-6 border-t border-dashed border-white/[0.14]" />
-				<span
-					aria-hidden
-					className="absolute -left-[9px] -top-[9px] w-[18px] h-[18px] rounded-full bg-[#0d0b12] border-r border-white/[0.09]"
-				/>
-				<span
-					aria-hidden
-					className="absolute -right-[9px] -top-[9px] w-[18px] h-[18px] rounded-full bg-[#0d0b12] border-l border-white/[0.09]"
-				/>
+				<div className="mx-6 border-t border-dashed border-line-2" />
 			</div>
 
 			<dl className="p-6 sm:p-7 grid grid-cols-1 sm:grid-cols-3 gap-5">
@@ -223,31 +191,31 @@ function IdentityTicket({ user }) {
 							type="button"
 							onClick={handleCopy}
 							aria-label="Copy customer ID"
-							className="group inline-flex items-center gap-2 max-w-full text-stone-200 hover:text-violet-200 transition-colors"
+							className="group inline-flex items-center gap-2 max-w-full text-ink hover:text-genie-deep transition-colors"
 						>
 							<span className="font-mono truncate">{user.custom_id}</span>
 							{copied ? (
-								<Check size={13} className="shrink-0 text-emerald-400" />
+								<Check size={13} className="shrink-0 text-leaf" />
 							) : (
 								<Copy
 									size={13}
-									className="shrink-0 text-stone-500 group-hover:text-violet-300 transition-colors"
+									className="shrink-0 text-ink-3 group-hover:text-genie-deep transition-colors"
 								/>
 							)}
 						</button>
 					) : (
-						<span className="text-stone-500">Not assigned</span>
+						<span className="text-ink-3">Not assigned</span>
 					)}
 				</Fact>
 				<Fact label="Member since">{joinedLabel}</Fact>
 				<Fact label="Location">
 					{user?.location ? (
 						<span className="inline-flex items-center gap-1.5">
-							<MapPin size={13} className="text-violet-300 shrink-0" />
+							<MapPin size={13} className="text-genie shrink-0" />
 							{user.location}
 						</span>
 					) : (
-						<span className="text-stone-500">Not set</span>
+						<span className="text-ink-3">Not set</span>
 					)}
 				</Fact>
 			</dl>
@@ -259,27 +227,27 @@ function IdentityTicket({ user }) {
 function UpNextCard({ booking, loading }) {
 	if (loading) {
 		return (
-			<div className="h-full min-h-[220px] rounded-2xl border border-white/[0.06] bg-white/[0.03] animate-pulse" />
+			<div className="h-full min-h-[220px] rounded-3xl glass animate-pulse" />
 		);
 	}
 
 	if (!booking) {
 		return (
-			<div className="h-full flex flex-col justify-between gap-6 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6">
+			<div className="h-full flex flex-col justify-between gap-6 rounded-3xl glass p-6">
 				<div>
-					<span className="w-10 h-10 rounded-xl bg-violet-400/10 text-violet-300 flex items-center justify-center">
+					<span className="w-10 h-10 rounded-xl bg-genie-tint text-genie flex items-center justify-center">
 						<Sparkles size={18} />
 					</span>
-					<p className="mt-4 text-sm font-medium text-white">
+					<p className="mt-4 text-sm font-medium text-ink">
 						Nothing scheduled
 					</p>
-					<p className="mt-1 text-sm text-stone-500">
-						Verified professionals, priced upfront, at your door.
+					<p className="mt-1 text-sm text-ink-3">
+						Compare local providers by price, rating and distance.
 					</p>
 				</div>
 				<Link
 					to="/services"
-					className={`h-10 px-4 inline-flex items-center justify-center gap-2 rounded-lg text-sm ${primaryBtn}`}
+					className={`h-10 px-4 inline-flex items-center justify-center gap-2 rounded-full text-sm ${primaryBtn}`}
 				>
 					<Plus size={15} />
 					Book a service
@@ -292,27 +260,22 @@ function UpNextCard({ booking, loading }) {
 	const provider = booking.provider?.name || booking.provider_name;
 
 	return (
-		<div className="relative overflow-hidden h-full flex flex-col justify-between gap-6 rounded-2xl border border-violet-400/20 bg-gradient-to-br from-violet-400/[0.12] via-white/[0.02] to-amber-300/[0.07] p-6">
-			<div
-				aria-hidden
-				className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-amber-300/[0.07] blur-3xl pointer-events-none"
-			/>
+		<div className="relative overflow-hidden h-full flex flex-col justify-between gap-6 rounded-3xl glass-tint bg-lilac p-6">
 			<div className="relative">
 				<div className="flex items-center justify-between gap-3">
-					<p className="inline-flex items-center gap-2 text-sm font-medium text-violet-300">
+					<p className="inline-flex items-center gap-2 text-sm font-medium text-genie">
 						<Clock size={14} />
 						Up next
 					</p>
-					<span className="text-sm font-medium text-amber-200">
+					<span className="text-sm font-medium text-lamp-ink">
 						{relativeDay(booking.date)}
 					</span>
 				</div>
-				<h3 className="mt-4 font-mackinac text-xl font-bold text-white leading-snug">
+				<h3 className="mt-4 font-display text-xl font-bold text-ink leading-snug">
 					{booking.service_name || "Home service"}
 				</h3>
-				<p className="mt-1 text-sm text-stone-400 truncate">
-					{booking.start_time ? `${booking.start_time} · ` : ""}
-					{provider || "Finding your provider"}
+				<p className="mt-1 text-sm text-ink-2 truncate">
+					{[formatTime(booking.start_time), provider].filter(Boolean).join(", ")}
 				</p>
 				<span
 					className={`mt-3 inline-flex items-center gap-1.5 text-xs ${st.text}`}
@@ -323,7 +286,7 @@ function UpNextCard({ booking, loading }) {
 			</div>
 			<Link
 				to="/dashboard/bookings"
-				className="relative h-10 px-4 inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.14] text-sm font-medium text-stone-100 hover:bg-white/[0.07] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"
+				className="relative h-10 px-4 inline-flex items-center justify-center gap-1.5 rounded-lg border border-line-2 text-sm font-medium text-ink hover:bg-mist transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie"
 			>
 				View booking
 				<ChevronRight size={15} />
@@ -334,7 +297,7 @@ function UpNextCard({ booking, loading }) {
 
 function Stat({ label, value, hint, icon: Icon, tone, to, loading }) {
 	const inner = (
-		<div className="h-full p-4 rounded-xl border border-white/[0.07] bg-white/[0.025] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:bg-white/[0.045]">
+		<div className="h-full p-4 rounded-3xl glass transition-all duration-200 group-hover:-translate-y-0.5 group-hover:bg-mist">
 			<div className="flex items-center justify-between">
 				<span
 					className={`w-8 h-8 rounded-lg flex items-center justify-center ${TONES[tone]}`}
@@ -344,25 +307,25 @@ function Stat({ label, value, hint, icon: Icon, tone, to, loading }) {
 				{to && (
 					<ArrowUpRight
 						size={14}
-						className="text-stone-600 group-hover:text-stone-300 transition-colors"
+						className="text-ink-3 group-hover:text-ink transition-colors"
 					/>
 				)}
 			</div>
 			{loading ? (
-				<div className="mt-4 h-8 w-16 rounded bg-white/[0.06] animate-pulse" />
+				<div className="mt-4 h-8 w-16 rounded bg-mist animate-pulse" />
 			) : (
-				<p className="mt-4 font-mackinac text-3xl font-bold tabular-nums text-white truncate">
+				<p className="mt-4 font-display text-3xl font-bold tabular-nums text-ink truncate">
 					{value}
 				</p>
 			)}
-			<p className="mt-1 text-sm text-stone-300">{label}</p>
-			<p className="mt-0.5 text-xs text-stone-500">{hint}</p>
+			<p className="mt-1 text-sm text-ink-2">{label}</p>
+			<p className="mt-0.5 text-xs text-ink-3">{hint}</p>
 		</div>
 	);
 	return to ? (
 		<Link
 			to={to}
-			className="group block h-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 rounded-xl"
+			className="group block h-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie rounded-xl"
 		>
 			{inner}
 		</Link>
@@ -377,21 +340,21 @@ function MenuRow({ icon: Icon, title, desc, tone, to, onClick, soon, danger }) {
 		<>
 			<span
 				className={`w-9 h-9 shrink-0 rounded-lg flex items-center justify-center ${
-					danger ? "bg-rose-400/10 text-rose-300" : TONES[tone]
+					danger ? "bg-rust-tint text-rust" : TONES[tone]
 				}`}
 			>
 				<Icon size={16} />
 			</span>
 			<span className="min-w-0 flex-1 text-left">
 				<span
-					className={`block text-sm font-medium ${danger ? "text-rose-300" : "text-white"}`}
+					className={`block text-sm font-medium ${danger ? "text-rust" : "text-ink"}`}
 				>
 					{title}
 				</span>
-				<span className="block text-xs text-stone-500 truncate">{desc}</span>
+				<span className="block text-xs text-ink-3 truncate">{desc}</span>
 			</span>
 			{soon ? (
-				<span className="shrink-0 h-5 px-2 rounded-full bg-white/[0.06] text-[11px] text-stone-400 flex items-center">
+				<span className="shrink-0 h-5 px-2 rounded-full bg-mist text-xs text-ink-2 flex items-center">
 					Soon
 				</span>
 			) : (
@@ -399,8 +362,8 @@ function MenuRow({ icon: Icon, title, desc, tone, to, onClick, soon, danger }) {
 					size={15}
 					className={`shrink-0 transition-all group-hover:translate-x-0.5 ${
 						danger
-							? "text-rose-400/50 group-hover:text-rose-300"
-							: "text-stone-600 group-hover:text-violet-300"
+							? "text-rust group-hover:text-rust"
+							: "text-ink-3 group-hover:text-genie-deep"
 					}`}
 				/>
 			)}
@@ -410,7 +373,7 @@ function MenuRow({ icon: Icon, title, desc, tone, to, onClick, soon, danger }) {
 	const base =
 		"group w-full flex items-center gap-3.5 px-4 py-3.5 transition-colors";
 	const focus =
-		"focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-300";
+		"focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-genie";
 
 	if (soon) {
 		return (
@@ -421,7 +384,7 @@ function MenuRow({ icon: Icon, title, desc, tone, to, onClick, soon, danger }) {
 	}
 	if (to) {
 		return (
-			<Link to={to} className={`${base} hover:bg-white/[0.04] ${focus}`}>
+			<Link to={to} className={`${base} hover:bg-mist ${focus}`}>
 				{body}
 			</Link>
 		);
@@ -430,7 +393,7 @@ function MenuRow({ icon: Icon, title, desc, tone, to, onClick, soon, danger }) {
 		<button
 			type="button"
 			onClick={onClick}
-			className={`${base} ${focus} ${danger ? "hover:bg-rose-400/[0.07]" : "hover:bg-white/[0.04]"}`}
+			className={`${base} ${focus} ${danger ? "hover:bg-rust-tint" : "hover:bg-mist"}`}
 		>
 			{body}
 		</button>
@@ -440,10 +403,10 @@ function MenuRow({ icon: Icon, title, desc, tone, to, onClick, soon, danger }) {
 function MenuGroup({ title, children }) {
 	return (
 		<section>
-			<h2 className="mb-4 font-mackinac text-xl font-bold text-white">
+			<h2 className="mb-4 font-display text-xl font-bold text-ink">
 				{title}
 			</h2>
-			<div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] divide-y divide-white/[0.06] overflow-hidden">
+			<div className="rounded-3xl glass divide-y divide-line overflow-hidden">
 				{children}
 			</div>
 		</section>
@@ -453,22 +416,22 @@ function MenuGroup({ title, children }) {
 function ProfileSkeleton() {
 	return (
 		<div className="space-y-8 animate-pulse" aria-busy="true">
-			<div className="h-10 w-48 rounded-xl bg-white/[0.05]" />
+			<div className="h-10 w-48 rounded-xl bg-mist" />
 			<div className="grid lg:grid-cols-12 gap-6">
-				<div className="lg:col-span-8 h-[300px] rounded-2xl bg-white/[0.04] border border-white/[0.05]" />
-				<div className="lg:col-span-4 h-[300px] rounded-2xl bg-white/[0.03] border border-white/[0.05]" />
+				<div className="lg:col-span-8 h-[300px] rounded-2xl bg-mist border border-line" />
+				<div className="lg:col-span-4 h-[300px] rounded-2xl bg-sheet border border-line" />
 			</div>
 			<div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
 				{[...Array(4)].map((_, i) => (
 					<div
 						key={i}
-						className="h-[136px] rounded-xl bg-white/[0.03] border border-white/[0.05]"
+						className="h-[136px] rounded-xl bg-sheet border border-line"
 					/>
 				))}
 			</div>
 			<div className="grid md:grid-cols-2 gap-6">
-				<div className="h-56 rounded-2xl bg-white/[0.03]" />
-				<div className="h-56 rounded-2xl bg-white/[0.03]" />
+				<div className="h-56 rounded-2xl bg-sheet" />
+				<div className="h-56 rounded-2xl bg-sheet" />
 			</div>
 		</div>
 	);
@@ -482,6 +445,7 @@ export default function CustomerProfile() {
 	// Start from the signed-in user so the page paints immediately, then refresh.
 	const [user, setUser] = useState(authUser || null);
 	const [bookings, setBookings] = useState([]);
+	const [stats, setStats] = useState(null);
 	const [loading, setLoading] = useState(true);
 	const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
@@ -513,11 +477,12 @@ export default function CustomerProfile() {
 	useEffect(() => {
 		let alive = true;
 		(async () => {
-			const [meRes, bookingsRes, addrRes, payRes] = await Promise.allSettled([
+			const [meRes, bookingsRes, addrRes, payRes, statsRes] = await Promise.allSettled([
 				api.get("/api/auth/me"),
 				api.get("/api/bookings/my-bookings"),
 				api.get("/api/account/addresses"),
 				api.get("/api/account/payment-methods"),
+				api.get("/api/dashboard/customer"),
 			]);
 			if (!alive) return;
 
@@ -530,6 +495,7 @@ export default function CustomerProfile() {
 			} else {
 				toast.error("Couldn't load your booking stats");
 			}
+			if (statsRes.status === "fulfilled") setStats(statsRes.value.data?.stats || null);
 			if (addrRes.status === "fulfilled") {
 				setAddressCount(addrRes.value.data?.addresses?.length || 0);
 			}
@@ -542,27 +508,6 @@ export default function CustomerProfile() {
 			alive = false;
 		};
 	}, []);
-
-	const stats = useMemo(() => {
-		const completed = bookings.filter((b) => b.status === "completed");
-		const providers = new Set(
-			bookings
-				.map(
-					(b) =>
-						b.provider?.id ||
-						b.provider_id ||
-						b.provider?.name ||
-						b.provider_name,
-				)
-				.filter(Boolean),
-		);
-		return {
-			total: bookings.length,
-			completed: completed.length,
-			spent: completed.reduce((s, b) => s + (Number(b.price) || 0), 0),
-			providers: providers.size,
-		};
-	}, [bookings]);
 
 	const nextBooking = useMemo(
 		() =>
@@ -581,23 +526,23 @@ export default function CustomerProfile() {
 
 	return (
 		<MotionConfig reducedMotion="user">
-			<div className="min-h-screen bg-[#0d0b12] text-stone-200 bricolage-grotesque antialiased selection:bg-violet-400/30">
+			<div className="min-h-screen text-ink bricolage-grotesque antialiased selection:bg-genie-tint">
 				<div
 					aria-hidden
-					className="fixed inset-x-0 top-0 h-[460px] pointer-events-none bg-[radial-gradient(60%_100%_at_20%_0%,rgba(139,92,246,0.14),transparent_70%),radial-gradient(45%_80%_at_85%_0%,rgba(251,191,36,0.08),transparent_70%)]"
+					className="fixed inset-x-0 top-0 h-[460px] pointer-events-none"
 				/>
 
-				<header className="sticky top-0 z-40 bg-[#0d0b12]/90 backdrop-blur-md border-b border-white/[0.06]">
-					<div className="max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 h-14 flex items-center gap-3">
+				<header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 sm:px-5">
+					<div className="max-w-5xl pointer-events-auto mx-auto px-4 sm:px-5 h-15 rounded-full island flex items-center gap-3">
 						<Link
 							to="/dashboard"
-							className="-ml-2 h-9 px-2 inline-flex items-center gap-2 rounded-md text-sm text-stone-300 hover:text-white hover:bg-white/[0.06] transition-colors"
+							className="-ml-1.5 h-11 px-3 inline-flex items-center gap-2 rounded-full text-[15px] font-semibold text-ink-2 hover:text-ink hover:bg-mist transition-colors"
 						>
 							<ArrowLeft size={17} />
 							Dashboard
 						</Link>
 						<span className="flex-1" />
-						<Logo to="/" size="md" theme="dark" />
+						<Logo to="/" size="md" theme="light" />
 					</div>
 				</header>
 
@@ -612,10 +557,10 @@ export default function CustomerProfile() {
 							className="space-y-10"
 						>
 							<motion.header variants={itemVariants}>
-								<h1 className="font-mackinac text-3xl sm:text-4xl font-bold text-white tracking-tight">
+								<h1 className="font-display text-3xl sm:text-4xl text-ink">
 									Profile
 								</h1>
-								<p className="mt-2 text-sm text-stone-400">
+								<p className="mt-2 text-sm text-ink-2">
 									Your details, your activity, and shortcuts to everything else.
 								</p>
 							</motion.header>
@@ -635,41 +580,11 @@ export default function CustomerProfile() {
 							<motion.section
 								variants={itemVariants}
 								aria-label="Your activity"
-								className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+								className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4"
 							>
-								<Stat
-									label="Bookings"
-									value={stats.total}
-									hint="All time"
-									icon={CalendarCheck}
-									tone="sky"
-									to="/dashboard/bookings"
-									loading={loading}
-								/>
-								<Stat
-									label="Completed"
-									value={stats.completed}
-									hint="Jobs done at home"
-									icon={CheckCircle2}
-									tone="emerald"
-									loading={loading}
-								/>
-								<Stat
-									label="Spent"
-									value={formatINR(stats.spent)}
-									hint="On completed work"
-									icon={Wallet}
-									tone="amber"
-									loading={loading}
-								/>
-								<Stat
-									label="Providers"
-									value={stats.providers}
-									hint="Hired so far"
-									icon={Users}
-									tone="fuchsia"
-									loading={loading}
-								/>
+								<Stat label="Active bookings" value={stats?.active_tasks ?? "–"} icon={CalendarCheck} tone="sky" to="/dashboard/bookings" loading={loading} />
+								<Stat label="Jobs done" value={stats?.total_completed ?? "–"} icon={CheckCircle2} tone="emerald" to="/dashboard/bookings?tab=history" loading={loading} />
+								<Stat label="Spent on finished jobs" value={stats ? formatINR(stats.total_spent) : "–"} icon={Wallet} tone="amber" loading={loading} />
 							</motion.section>
 
 							<motion.div
@@ -732,8 +647,8 @@ export default function CustomerProfile() {
 									/>
 									<MenuRow
 										icon={Share2}
-										title="Refer friends"
-										desc="Give ₹150, get ₹150 rewards"
+										title="Share TaskGenie"
+										desc="Send a friend the link"
 										tone="violet"
 										onClick={() => setShowReferralModal(true)}
 									/>
@@ -754,13 +669,6 @@ export default function CustomerProfile() {
 								</MenuGroup>
 							</motion.div>
 
-							<motion.p
-								variants={itemVariants}
-								className="flex items-center justify-center gap-1.5 text-xs text-stone-600"
-							>
-								<Zap size={11} />
-								TaskGenie v1.0.0
-							</motion.p>
 						</motion.div>
 					)}
 				</main>

@@ -1,407 +1,219 @@
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { jwtDecode } from "jwt-decode";
-import { motion, AnimatePresence } from "framer-motion";
-import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { ArrowRight, ChevronDown, LayoutDashboard, LogOut } from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
+import useModal from "../hooks/useModal";
 import AccountMenu from "./AccountMenu";
+import { Button } from "./kit";
+import Logo from "./Logo";
 import NavServices from "./NavServices";
 import NotificationBell from "./NotificationBell";
-import Logo from "./Logo";
+import ServicePicture from "./ServicePicture";
 
-function cn(...inputs) {
-	return twMerge(clsx(inputs));
+const LINKS = [
+	{ key: "home", to: "/#hero", label: "Home" },
+	{ key: "services", label: "Services" },
+	{ key: "how-it-works", to: "/#how-it-works", label: "How It Works" },
+	{ key: "work-with-us", to: "/#work-with-us", label: "Provider" },
+	{ key: "contact", to: "/#contact", label: "Contact" },
+];
+const MENU_LINKS = [
+	["/#hero", "Home"], ["/#services", "Popular services"], ["/#how-it-works", "How It Works"], ["/reviews", "Reviews"],
+	["/#work-with-us", "Become a Provider"], ["/#contact", "Contact"], ["/help", "Help"],
+];
+const MENU_SERVICES = [["house-cleaning", "Cleaning"], ["plumbing", "Plumbing"], ["electrical-repair", "Electrical"], ["mens-haircut", "Haircut"]];
+const SECTIONS = ["contact", "work-with-us", "how-it-works", "services"];
+
+/** Whether the page has moved, and which landing section is under the bar. */
+function useScrollPlace(pathname) {
+	const [place, setPlace] = useState({ moved: false, section: "home" });
+	useEffect(() => {
+		let frame = 0;
+		const read = () => {
+			frame = 0;
+			const moved = window.scrollY > 20;
+			const section = pathname === "/"
+				? SECTIONS.find((id) => { const node = document.getElementById(id); return node && node.getBoundingClientRect().top < 220; }) || "home"
+				: "";
+			setPlace((current) => (current.moved === moved && current.section === section ? current : { moved, section }));
+		};
+		const onScroll = () => { frame ||= requestAnimationFrame(read); };
+		read();
+		window.addEventListener("scroll", onScroll, { passive: true });
+		return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
+	}, [pathname]);
+	return place;
 }
 
-const ChevronDown = ({ open }) => (
-	<motion.svg
-		animate={{ rotate: open ? 180 : 0 }}
-		transition={{ duration: 0.2 }}
-		xmlns="http://www.w3.org/2000/svg"
-		width="16"
-		height="16"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		strokeWidth="2.5"
-		strokeLinecap="round"
-		strokeLinejoin="round"
-		className="ml-1 text-violet-500"
-	>
-		<path d="m6 9 6 6 6-6" />
-	</motion.svg>
+/** The lit pill behind an item, and the balloon that drifts along under the bar to follow it. */
+const Marker = () => (
+	<>
+		<motion.span layoutId="nav-pill" className="absolute inset-0 -z-10 rounded-full nav-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} />
+		<motion.span layoutId="nav-balloon" aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full -ml-3 mt-1 w-6" transition={{ type: "spring", stiffness: 130, damping: 15 }}>
+			<img src="/images/town/balloon-1.webp" alt="" width="240" height="340" className="nav-balloon w-full" />
+		</motion.span>
+	</>
 );
 
-const Navbar = () => {
-	const [user, setUser] = useState(null);
-	const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
-	const [hoveredTab, setHoveredTab] = useState(null);
-	const [isDropdownOpen, setDropdownOpen] = useState(false);
+const itemClass = (lit) => `relative z-0 flex h-11 items-center gap-1 rounded-full px-4 text-base font-semibold transition-colors ${lit ? "text-genie-deep" : "text-ink-2 hover:text-ink"}`;
 
-	const dropdownTimeoutRef = useRef(null);
-	const dropdownContainerRef = useRef(null);
+function DesktopLinks({ active }) {
+	const [pointed, setPointed] = useState(null);
+	const [servicesOpen, setServicesOpen] = useState(false);
+	const closing = useRef(0);
+	const box = useRef(null);
+	const button = useRef(null);
+	const lit = servicesOpen ? "services" : pointed || active;
 
-	const location = useLocation();
-	const navigate = useNavigate();
-
-	const handleLogout = () => {
-		localStorage.removeItem("token");
-		setUser(null);
-		setMobileMenuOpen(false);
-		navigate("/login");
-	};
-
+	useEffect(() => () => clearTimeout(closing.current), []);
 	useEffect(() => {
-		const token = localStorage.getItem("token");
-		if (token) {
-			try {
-				const decoded = jwtDecode(token);
-				setUser(decoded);
-			} catch {
-				localStorage.removeItem("token");
-			}
-		}
-	}, []);
+		if (!servicesOpen) return;
+		const onPointer = (event) => { if (!box.current?.contains(event.target)) setServicesOpen(false); };
+		const onKey = (event) => { if (event.key === "Escape") { setServicesOpen(false); button.current?.focus(); } };
+		document.addEventListener("pointerdown", onPointer);
+		document.addEventListener("keydown", onKey);
+		return () => { document.removeEventListener("pointerdown", onPointer); document.removeEventListener("keydown", onKey); };
+	}, [servicesOpen]);
 
-	useEffect(() => {
-		setMobileMenuOpen(false);
-		setDropdownOpen(false);
-	}, [location]);
-
-	// Close dropdown when clicking outside
-	useEffect(() => {
-		const handleClickOutside = (event) => {
-			if (
-				dropdownContainerRef.current &&
-				!dropdownContainerRef.current.contains(event.target)
-			) {
-				setDropdownOpen(false);
-			}
-		};
-		document.addEventListener("mousedown", handleClickOutside);
-		return () => {
-			document.removeEventListener("mousedown", handleClickOutside);
-			if (dropdownTimeoutRef.current) clearTimeout(dropdownTimeoutRef.current);
-		};
-	}, []);
-
-	const handleDropdownMouseEnter = () => {
-		if (dropdownTimeoutRef.current) clearTimeout(dropdownTimeoutRef.current);
-		setDropdownOpen(true);
-		setHoveredTab("services");
+	const enterServices = (event) => {
+		if (event.pointerType !== "mouse") return;
+		clearTimeout(closing.current);
+		closing.current = setTimeout(() => setServicesOpen(true), 90);
 	};
-
-	const handleDropdownMouseLeave = () => {
-		dropdownTimeoutRef.current = setTimeout(() => {
-			setDropdownOpen(false);
-			setHoveredTab(null);
-		}, 200);
-	};
-
-	const handleDropdownToggle = (e) => {
-		e.preventDefault();
-		e.stopPropagation();
-		setDropdownOpen((prev) => !prev);
-		setHoveredTab((prev) => (prev === "services" ? null : "services"));
+	const leaveServices = (event) => {
+		if (event.pointerType !== "mouse") return;
+		clearTimeout(closing.current);
+		closing.current = setTimeout(() => setServicesOpen(false), 180);
 	};
 
 	return (
-		<div className="absolute top-0 left-0 w-full z-50 pt-4 sm:pt-6 px-4 pointer-events-none">
-			<div className="max-w-7xl mx-auto relative flex items-center justify-between">
-				{/* Logo */}
-				<div className="pointer-events-auto flex-none z-50">
-					<Logo
-						to="/"
-						size="xl"
-						theme="primary"
-						className="transition-transform duration-300 hover:scale-105"
-					/>
-				</div>
-
-				{/* Desktop Navigation Header */}
-				<div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 hidden lg:block z-40">
-					<motion.header
-						className={cn(
-							"flex items-center justify-center rounded-full border transition-all duration-500 backdrop-blur-xl",
-							"bg-white/80 border-white/60 py-1.5 px-5 shadow-xl shadow-indigo-500/10 ring-1 ring-black/5",
+		<nav aria-label="Main" className="hidden items-center lg:flex" onPointerLeave={() => setPointed(null)}>
+			{LINKS.map(({ key, to, label }) => key === "services" ? (
+				<div key={key} ref={box} className="relative" onPointerEnter={(event) => { setPointed(key); enterServices(event); }} onPointerLeave={leaveServices}
+					onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setServicesOpen(false); }}>
+					<button ref={button} type="button" aria-expanded={servicesOpen} className={itemClass(lit === key)}
+						onClick={() => { clearTimeout(closing.current); setServicesOpen((open) => !open); }}>
+						{lit === key && <Marker />}
+						{label}<ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ${servicesOpen ? "rotate-180" : ""}`} />
+					</button>
+					<AnimatePresence>
+						{servicesOpen && (
+							<motion.div initial={{ opacity: 0, y: -8, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }} transition={{ duration: 0.16, ease: "easeOut" }}
+								style={{ x: "-50%" }} className="absolute left-1/2 top-full origin-top pt-5">
+								<NavServices onClose={() => setServicesOpen(false)} />
+							</motion.div>
 						)}
-					>
-						<nav
-							className="flex items-center gap-1 font-medium text-sm text-gray-700"
-							onMouseLeave={() => {
-								if (!isDropdownOpen) setHoveredTab(null);
-							}}
-						>
-							<NavPath
-								to="/#hero"
-								label="Home"
-								setHoveredTab={setHoveredTab}
-								hoveredTab={hoveredTab}
-							/>
-
-							{/* Services Dropdown Item */}
-							<div
-								ref={dropdownContainerRef}
-								className="bricolage-grotesque text-[16px] relative px-3 py-2 cursor-pointer z-10"
-								onMouseEnter={handleDropdownMouseEnter}
-								onMouseLeave={handleDropdownMouseLeave}
-							>
-								{(hoveredTab === "services" || isDropdownOpen) && (
-									<motion.div
-										layoutId="nav-bg"
-										className="absolute inset-0 bg-violet-100/90 rounded-full -z-10"
-										transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-									/>
-								)}
-								<button
-									type="button"
-									onClick={handleDropdownToggle}
-									className="flex items-center gap-1 relative z-20 outline-none text-slate-800 hover:text-violet-700 transition-colors font-medium"
-								>
-									Services <ChevronDown open={isDropdownOpen} />
-								</button>
-
-								<AnimatePresence>
-									{isDropdownOpen && (
-										<motion.div
-											initial={{ opacity: 0, y: 8, scale: 0.96 }}
-											animate={{ opacity: 1, y: 0, scale: 1 }}
-											exit={{ opacity: 0, y: 8, scale: 0.96 }}
-											transition={{ duration: 0.18, ease: "easeOut" }}
-											className="absolute top-full left-1/2 -translate-x-1/2 pt-3 before:content-[''] before:absolute before:-top-3 before:inset-x-0 before:h-4"
-										>
-											<NavServices onClose={() => setDropdownOpen(false)} />
-										</motion.div>
-									)}
-								</AnimatePresence>
-							</div>
-
-							<NavPath
-								to="/#how-it-works"
-								label="How It Works"
-								setHoveredTab={setHoveredTab}
-								hoveredTab={hoveredTab}
-							/>
-
-							<NavPath
-								to="/#work-with-us"
-								label="Provider"
-								setHoveredTab={setHoveredTab}
-								hoveredTab={hoveredTab}
-							/>
-							<NavPath
-								to="/#contact"
-								label="Contact"
-								setHoveredTab={setHoveredTab}
-								hoveredTab={hoveredTab}
-							/>
-						</nav>
-					</motion.header>
+					</AnimatePresence>
 				</div>
+			) : (
+				<Link key={key} to={to} aria-current={active === key ? "location" : undefined} onPointerEnter={() => setPointed(key)} className={itemClass(lit === key)}>
+					{lit === key && <Marker />}
+					{label}
+				</Link>
+			))}
+		</nav>
+	);
+}
 
-				{/* Right Side / Auth & Profile Actions */}
-				<div className="bricolage-grotesque pointer-events-auto flex-none flex items-center gap-3 z-50">
-					{!user ? (
-						<div className="hidden lg:flex flex-none items-center rounded-full bg-white/75 bg-gradient-to-r from-pink-200/40 via-violet-200/40 to-indigo-200/40 border border-white/50 px-1.5 py-1 text-sm font-medium text-gray-800 shadow-lg shadow-gray-800/5 ring-1 ring-gray-800/[.075] backdrop-blur-xl">
-							<Link
-								to="/login"
-								className="flex-none group relative text-sm inline-flex items-center justify-center bg-clip-padding rounded-l-[20px] rounded-r-[10px] border h-9 px-4 bg-white/40 border-white/90 shadow-sm hover:text-violet-600 hover:bg-violet-50/60 transition-colors duration-300"
-							>
-								Log In
-								<span className="absolute left-4 right-1 -bottom-px h-px bg-gradient-to-r from-violet-500/0 via-violet-400 to-violet-500/0 transition duration-300 opacity-0 scale-x-0 group-hover:opacity-100 group-hover:scale-x-100" />
-								<span className="overflow-hidden absolute inset-0 transition origin-bottom duration-300 opacity-0 scale-0 group-hover:opacity-100 group-hover:scale-100 rounded-l-[20px] rounded-r-[10px]">
-									<span className="absolute inset-x-4 -bottom-2 h-full bg-gradient-to-t from-violet-500/20 to-transparent blur-sm rounded-t-full" />
-								</span>
+/** Phones and tablets: the whole screen, with the town along the bottom. */
+function PhoneMenu({ user, signedIn, dashboardPath, onClose, onLogout }) {
+	useModal({ isOpen: true, onClose, id: "site-menu", lockScroll: true });
+	return (
+		<motion.div id="site-menu" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}
+			className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-paper bg-[url(/images/background.webp)] bg-cover bg-center lg:hidden">
+			<motion.div initial={{ y: 18 }} animate={{ y: 0 }} transition={{ duration: 0.28, ease: "easeOut" }} className="mx-auto flex min-h-full max-w-lg flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-24">
+				<ul className="grid grid-cols-4 gap-2.5">
+					{MENU_SERVICES.map(([slug, name]) => (
+						<li key={slug}>
+							<Link to={`/services/${slug}`} onClick={onClose} className="block text-center text-[13px] font-semibold text-ink">
+								<ServicePicture service={{ slug }} className="aspect-square rounded-2xl shadow-soft ring-2 ring-white" />
+								<span className="mt-1.5 block">{name}</span>
 							</Link>
+						</li>
+					))}
+				</ul>
+				<Link to="/services" onClick={onClose} className="mt-4 flex min-h-13 items-center justify-between rounded-full jelly bg-genie px-5 font-semibold text-white">
+					All services and prices<ArrowRight size={18} aria-hidden="true" />
+				</Link>
 
-							<Link
-								to="/sign-up"
-								className="flex-none group relative text-sm inline-flex items-center justify-center bg-clip-padding rounded-r-[20px] rounded-l-[10px] border h-9 px-4 bg-violet-600 border-violet-600 text-white shadow-sm hover:bg-violet-700 transition-colors duration-300 font-semibold"
-							>
-								Sign Up
-								<span className="absolute left-4 right-1 -bottom-px h-px bg-gradient-to-r from-violet-500/0 via-violet-400 to-violet-500/0 transition duration-300 opacity-0 scale-x-0 group-hover:opacity-100 group-hover:scale-x-100" />
-							</Link>
+				<nav aria-label="Menu" className="my-4">
+					{MENU_LINKS.map(([to, label]) => (
+						<Link key={to} to={to} onClick={onClose} className="flex min-h-12 items-center font-display text-[1.65rem] leading-tight text-ink active:text-genie">{label}</Link>
+					))}
+				</nav>
+
+				<div aria-hidden="true" className="skyline -mx-5 mt-auto h-20 shrink-0" />
+				<div className="rounded-3xl bg-white p-3 shadow-lift">
+					{signedIn ? (
+						<div className="flex items-center gap-2">
+							<Button to={dashboardPath} onClick={onClose} variant="secondary" icon={LayoutDashboard} className="flex-1">{user?.role === "customer" ? "My bookings" : "Dashboard"}</Button>
+							<button type="button" onClick={onLogout} className="flex min-h-12 items-center gap-2 rounded-full px-4 font-semibold text-rust hover:bg-rust-tint"><LogOut size={17} aria-hidden="true" />Log out</button>
 						</div>
 					) : (
-						<div className="flex items-center gap-3">
-							<NotificationBell />
-							<AccountMenu user={user} onLogout={handleLogout} />
+						<div className="grid grid-cols-2 gap-2.5">
+							<Button to="/login" onClick={onClose} variant="secondary">Log in</Button>
+							<Button to="/sign-up" onClick={onClose}>Sign up</Button>
 						</div>
 					)}
-
-					{/* Mobile Menu Button */}
-					<button
-						type="button"
-						onClick={() => setMobileMenuOpen(!isMobileMenuOpen)}
-						aria-label="Toggle Navigation Menu"
-						className="lg:hidden flex items-center justify-center w-10 h-10 rounded-full bg-white/80 border border-white/50 backdrop-blur-md shadow-md text-slate-700 focus:outline-none"
-					>
-						<svg
-							className="w-5 h-5"
-							fill="none"
-							stroke="currentColor"
-							viewBox="0 0 24 24"
-						>
-							{isMobileMenuOpen ? (
-								<path
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									strokeWidth="2.5"
-									d="M6 18L18 6M6 6l12 12"
-								/>
-							) : (
-								<path
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									strokeWidth="2.5"
-									d="M4 6h16M4 12h16M4 18h16"
-								/>
-							)}
-						</svg>
-					</button>
 				</div>
+			</motion.div>
+		</motion.div>
+	);
+}
+
+export default function Navbar() {
+	const { user, isValid, logout } = useAuth();
+	const location = useLocation();
+	const navigate = useNavigate();
+	const [menuOpen, setMenuOpen] = useState(false);
+	const { moved, section } = useScrollPlace(location.pathname);
+	const closeMenu = useCallback(() => setMenuOpen(false), []);
+
+	useEffect(() => { setMenuOpen(false); }, [location]);
+	// Turning a tablet sideways can bring the desktop bar in while the menu is open.
+	useEffect(() => {
+		const wide = window.matchMedia("(min-width: 1024px)");
+		const onChange = () => wide.matches && setMenuOpen(false);
+		wide.addEventListener("change", onChange);
+		return () => wide.removeEventListener("change", onChange);
+	}, []);
+
+	const active = location.pathname.startsWith("/services") ? "services" : section;
+	const dashboardPath = user?.role === "provider" ? "/provider/dashboard" : user?.role === "admin" ? "/admin" : "/dashboard";
+	const signOut = () => { setMenuOpen(false); logout(); navigate("/login"); };
+
+	return (
+		<MotionConfig reducedMotion="user">
+			<div className="pointer-events-none sticky top-0 z-50 w-full px-3 pt-3 sm:px-5">
+				<div className={`pointer-events-auto relative z-50 mx-auto flex h-16 items-center justify-between rounded-full pl-4 pr-2.5 transition-[max-width] duration-500 ease-out island sm:pl-5 ${moved ? "max-w-6xl" : "max-w-7xl"}`}>
+					<Logo to="/" size="md" theme="primary" className="origin-left lg:scale-115" />
+					<div className="absolute left-1/2 -translate-x-1/2"><DesktopLinks active={active} /></div>
+
+					<div className="flex items-center gap-1.5 sm:gap-2">
+						{isValid ? (
+							<>
+								<Button to={dashboardPath} variant="secondary" size="sm" icon={LayoutDashboard} className="max-md:!hidden">{user.role === "customer" ? "My bookings" : "Dashboard"}</Button>
+								<NotificationBell />
+								<AccountMenu user={user} />
+							</>
+						) : (
+							<>
+								<Button to="/login" variant="quiet" size="sm" className="max-lg:!hidden">Log in</Button>
+								<Button to="/sign-up" size="sm" className="max-[359px]:!hidden">Sign up</Button>
+							</>
+						)}
+						<button type="button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle Navigation Menu" aria-expanded={menuOpen} aria-controls="site-menu"
+							className="flex h-11 w-11 shrink-0 flex-col items-center justify-center gap-[5px] rounded-full puff text-ink lg:hidden">
+							<span className={`h-[2.5px] w-[18px] rounded-full bg-current transition-transform duration-200 ${menuOpen ? "translate-y-[3.75px] rotate-45" : ""}`} />
+							<span className={`h-[2.5px] rounded-full bg-current transition-all duration-200 ${menuOpen ? "w-[18px] -translate-y-[3.75px] -rotate-45" : "w-3 translate-x-[3px]"}`} />
+						</button>
+					</div>
+				</div>
+				<AnimatePresence>
+					{menuOpen && <div className="pointer-events-auto"><PhoneMenu user={user} signedIn={isValid} dashboardPath={dashboardPath} onClose={closeMenu} onLogout={signOut} /></div>}
+				</AnimatePresence>
 			</div>
-
-			{/* Mobile Drawer Menu */}
-			<AnimatePresence>
-				{isMobileMenuOpen && (
-					<motion.div
-						initial={{ opacity: 0, y: -10, scale: 0.95 }}
-						animate={{ opacity: 1, y: 0, scale: 1 }}
-						exit={{ opacity: 0, y: -10, scale: 0.95 }}
-						transition={{ duration: 0.2 }}
-						className="absolute top-[calc(100%+12px)] inset-x-4 lg:hidden pointer-events-auto"
-					>
-						<div className="bg-white/95 backdrop-blur-2xl rounded-[2rem] border border-white/50 shadow-2xl p-6 flex flex-col gap-2 ring-1 ring-black/5">
-							<MobileLink to="/#hero" onClick={() => setMobileMenuOpen(false)}>
-								Home
-							</MobileLink>
-
-							<div className="py-2 px-3 bg-violet-50/50 rounded-2xl flex flex-col gap-1 border border-violet-100/50">
-								<div className="text-xs font-bold uppercase tracking-wider text-violet-700 px-1 pt-1">
-									Services
-								</div>
-								<Link
-									to="/services"
-									onClick={() => setMobileMenuOpen(false)}
-									className="bricolage-grotesque block w-full p-2 rounded-xl text-base font-semibold text-slate-800 hover:text-violet-700"
-								>
-									Browse All Services &rarr;
-								</Link>
-								<MobileLink
-									to="/#services"
-									onClick={() => setMobileMenuOpen(false)}
-								>
-									Featured on Home
-								</MobileLink>
-							</div>
-
-							<MobileLink
-								to="/#how-it-works"
-								onClick={() => setMobileMenuOpen(false)}
-							>
-								How It Works
-							</MobileLink>
-							<MobileLink
-								to="/reviews"
-								onClick={() => setMobileMenuOpen(false)}
-							>
-								Customer Reviews
-							</MobileLink>
-							<MobileLink
-								to="/#work-with-us"
-								onClick={() => setMobileMenuOpen(false)}
-							>
-								Become a Provider
-							</MobileLink>
-							<MobileLink to="/help" onClick={() => setMobileMenuOpen(false)}>
-								Help & Support
-							</MobileLink>
-							<MobileLink
-								to="/#contact"
-								onClick={() => setMobileMenuOpen(false)}
-							>
-								Contact
-							</MobileLink>
-
-							{!user ? (
-								<div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-gray-100">
-									<Link
-										to="/login"
-										onClick={() => setMobileMenuOpen(false)}
-										className="cursor-pointer py-3 rounded-xl text-center font-semibold text-gray-700 bg-gray-50 hover:bg-gray-100"
-									>
-										Log in
-									</Link>
-									<Link
-										to="/sign-up"
-										onClick={() => setMobileMenuOpen(false)}
-										className="cursor-pointer py-3 rounded-xl text-center font-semibold text-white bg-violet-600 shadow-md shadow-violet-200"
-									>
-										Get Started
-									</Link>
-								</div>
-							) : (
-								<div className="mt-4 pt-4 border-t border-gray-100 flex flex-col gap-2">
-									<Link
-										to={
-											user.role === "provider"
-												? "/provider/dashboard"
-												: user.role === "admin"
-													? "/admin"
-													: "/dashboard"
-										}
-										onClick={() => setMobileMenuOpen(false)}
-										className="cursor-pointer bricolage-grotesque block text-center w-full p-3 rounded-xl text-lg font-medium text-gray-700 bg-gray-50 hover:bg-violet-50 hover:text-violet-700 transition-all"
-									>
-										Go to Dashboard ({user.name || "Account"})
-									</Link>
-
-									<button
-										onClick={handleLogout}
-										className="cursor-pointer bricolage-grotesque w-full p-3 rounded-xl text-lg font-semibold text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 transition-all text-center"
-									>
-										Log Out
-									</button>
-								</div>
-							)}
-						</div>
-					</motion.div>
-				)}
-			</AnimatePresence>
-		</div>
+		</MotionConfig>
 	);
-};
-
-const NavPath = ({ to, label, setHoveredTab, hoveredTab }) => {
-	return (
-		<Link
-			to={to}
-			className="bricolage-grotesque relative px-4 py-2 text-[16px] rounded-full z-10 transition-colors duration-200 text-slate-800 hover:text-violet-700"
-			onMouseEnter={() => setHoveredTab(label)}
-		>
-			{hoveredTab === label && (
-				<motion.div
-					layoutId="nav-bg"
-					className="absolute inset-0 bg-violet-100/90 rounded-full -z-10"
-					transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-				/>
-			)}
-			<span className="relative z-20 font-medium">{label}</span>
-		</Link>
-	);
-};
-
-const MobileLink = ({ to, children, onClick }) => {
-	return (
-		<Link
-			to={to}
-			onClick={onClick}
-			className="bricolage-grotesque block w-full p-2.5 rounded-xl text-base font-medium text-slate-700 hover:bg-violet-50 hover:text-violet-700 transition-all"
-		>
-			{children}
-		</Link>
-	);
-};
-
-export default Navbar;
+}
