@@ -19,15 +19,34 @@ test('concurrent consumers share a request and short cache; force and TTL refres
 	assert.equal(calls, 3);
 });
 
-test('brief GET outage retries, with a per-attempt timeout', async () => {
+test('brief GET outage retries, with a growing per-attempt timeout', async () => {
 	let calls = 0;
-	const delays = [];
+	const delays = [], timeouts = [];
 	const resource = createPublicResource({
-		request: async (_url, { timeout }) => { assert.equal(timeout, 5000); if (++calls < 3) throw transient(); return ['Plumbing']; },
+		request: async (_url, { timeout }) => { timeouts.push(timeout); if (++calls < 3) throw transient(); return ['Plumbing']; },
 		sleep: async ms => delays.push(ms),
 	});
 	assert.deepEqual(await resource.read('/catalogue'), ['Plumbing']);
 	assert.deepEqual(delays, [400, 1000]);
+	assert.deepEqual(timeouts, [5000, 25000, 60000]);
+});
+
+test('a sleeping server that takes 50s to boot is waited out, and reported as waking', async () => {
+	let clock = 0;
+	const seen = [];
+	const resource = createPublicResource({
+		// Holds each request until boot finishes, as the API host does.
+		request: async (_url, { timeout }) => {
+			if (clock + timeout < 50000) { clock += timeout; throw Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }); }
+			return ['Plumbing'];
+		},
+		sleep: async ms => { clock += ms; },
+	});
+	resource.subscribe('/catalogue', () => seen.push(resource.getSnapshot('/catalogue')));
+	assert.deepEqual(await resource.read('/catalogue'), ['Plumbing']);
+	assert.equal(seen.some(state => state.error), false);
+	assert.equal(seen.some(state => state.loading && state.waking), true);
+	assert.deepEqual(seen.at(-1), { data: ['Plumbing'], loading: false, error: null });
 });
 
 test('persistent outage stops after three attempts and can be retried manually', async () => {

@@ -25,25 +25,23 @@ const MENU_LINKS = [
 const MENU_SERVICES = [["house-cleaning", "Cleaning"], ["plumbing", "Plumbing"], ["electrical-repair", "Electrical"], ["mens-haircut", "Haircut"]];
 const SECTIONS = ["contact", "work-with-us", "how-it-works", "services"];
 
-/** Whether the page has moved, and which landing section is under the bar. */
-function useScrollPlace(pathname) {
-	const [place, setPlace] = useState({ moved: false, section: "home" });
+/** Which landing section is under the bar. */
+function useSection(pathname) {
+	const [section, setSection] = useState("home");
 	useEffect(() => {
 		let frame = 0;
 		const read = () => {
 			frame = 0;
-			const moved = window.scrollY > 20;
-			const section = pathname === "/"
+			setSection(pathname === "/"
 				? SECTIONS.find((id) => { const node = document.getElementById(id); return node && node.getBoundingClientRect().top < 220; }) || "home"
-				: "";
-			setPlace((current) => (current.moved === moved && current.section === section ? current : { moved, section }));
+				: "");
 		};
 		const onScroll = () => { frame ||= requestAnimationFrame(read); };
 		read();
 		window.addEventListener("scroll", onScroll, { passive: true });
 		return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
 	}, [pathname]);
-	return place;
+	return section;
 }
 
 /** The lit pill behind an item, and the balloon that drifts along under the bar to follow it. */
@@ -56,7 +54,7 @@ const Marker = () => (
 	</>
 );
 
-const itemClass = (lit) => `relative z-0 flex h-11 items-center gap-1 rounded-full px-4 text-base font-semibold transition-colors ${lit ? "text-genie-deep" : "text-ink-2 hover:text-ink"}`;
+const itemClass = (lit) => `relative z-0 flex h-11 items-center gap-1 whitespace-nowrap rounded-full px-3 text-base font-semibold transition-colors xl:px-4 ${lit ? "text-genie-deep" : "text-ink-2 hover:text-ink"}`;
 
 function DesktopLinks({ active }) {
 	const [pointed, setPointed] = useState(null);
@@ -167,7 +165,7 @@ export default function Navbar() {
 	const location = useLocation();
 	const navigate = useNavigate();
 	const [menuOpen, setMenuOpen] = useState(false);
-	const { moved, section } = useScrollPlace(location.pathname);
+	const section = useSection(location.pathname);
 	const closeMenu = useCallback(() => setMenuOpen(false), []);
 
 	useEffect(() => { setMenuOpen(false); }, [location]);
@@ -186,14 +184,15 @@ export default function Navbar() {
 	return (
 		<MotionConfig reducedMotion="user">
 			<div className="pointer-events-none sticky top-0 z-50 w-full px-3 pt-3 sm:px-5">
-				<div className={`pointer-events-auto relative z-50 mx-auto flex h-16 items-center justify-between rounded-full pl-4 pr-2.5 transition-[max-width] duration-500 ease-out island sm:pl-5 ${moved ? "max-w-6xl" : "max-w-7xl"}`}>
-					<Logo to="/" size="md" theme="primary" className="origin-left lg:scale-115" />
-					<div className="absolute left-1/2 -translate-x-1/2"><DesktopLinks active={active} /></div>
+				{/* On desktop the bar is only as wide as what's in it. */}
+				<div className="pointer-events-auto relative z-50 mx-auto flex h-16 items-center justify-between rounded-full pl-4 pr-2.5 island sm:max-w-xl sm:pl-5 lg:w-fit lg:max-w-full lg:gap-5 xl:gap-9">
+					<Logo to="/" size="md" theme="primary" />
+					<DesktopLinks active={active} />
 
 					<div className="flex items-center gap-1.5 sm:gap-2">
 						{isValid ? (
 							<>
-								<Button to={dashboardPath} variant="secondary" size="sm" icon={LayoutDashboard} className="max-md:!hidden">{user.role === "customer" ? "My bookings" : "Dashboard"}</Button>
+								<Button to={dashboardPath} variant="secondary" size="sm" icon={LayoutDashboard} className="whitespace-nowrap max-md:!hidden">{user.role === "customer" ? "My bookings" : "Dashboard"}</Button>
 								<NotificationBell />
 								<AccountMenu user={user} />
 							</>

@@ -14,7 +14,7 @@ export const SearchBar = () => {
 	const [query, setQuery] = useState("");
 	const [open, setOpen] = useState(false);
 	const [activeIndex, setActiveIndex] = useState(-1);
-	const { data, loading, error, retry } = useFetch(`${API_URL}/api/services/v1`);
+	const { data, loading, waking, error, retry } = useFetch(`${API_URL}/api/services/v1`);
 
 	const services = useMemo(() => (Array.isArray(data) ? data : data?.services || data?.data || []), [data]);
 	const text = query.trim();
@@ -85,8 +85,8 @@ export const SearchBar = () => {
 				</button>
 			</div>
 
-			<div id="service-search-status" role="status" className="min-h-6 pt-2 text-sm text-ink-2">
-				{loading && "Loading services. You can keep typing."}
+			<div id="service-search-status" role="status" className="min-h-9 pt-2 text-center text-sm text-ink-2 [&>span]:inline-block [&>span]:rounded-2xl [&>span]:bg-white/90 [&>span]:px-3 [&>span]:py-1">
+				{loading && <span>{waking ? "Waking up our server. This can take up to a minute." : "Loading services. You can keep typing."}</span>}
 				{error && <span>Services are temporarily unavailable. <button type="button" onClick={retry} className="font-semibold text-genie underline underline-offset-4">Retry</button></span>}
 				{noMatch && <span>Nothing matches “{text}”. Try a simpler word, or <Link to="/services" className="font-semibold text-genie underline underline-offset-4">see the full list</Link>.</span>}
 			</div>

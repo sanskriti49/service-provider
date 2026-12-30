@@ -1,3 +1,7 @@
+// The API host sleeps when idle and holds requests while it boots, which can take
+// a minute. Later attempts wait that out; an outage that answers still fails fast.
+const ATTEMPT_TIMEOUTS = [5000, 25000, 60000];
+
 // Only public, read-only resources belong here. Never cache account/payment data.
 export function createPublicResource({ request, ttlMs = 60000, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
 	const entries = new Map();
@@ -25,19 +29,20 @@ export function createPublicResource({ request, ttlMs = 60000, now = Date.now, s
 			const entry = entryFor(url);
 			if (!force && entry.expires > now()) return Promise.resolve(entry.snapshot.data);
 			if (!entry.pending) {
-				publish(entry, { ...entry.snapshot, loading: true, error: null });
+				publish(entry, { data: entry.snapshot.data, loading: true, error: null });
 				entry.pending = Promise.resolve().then(async () => {
 					try {
 						let data;
 						for (let attempt = 0; ; attempt++) {
 							try {
-								data = await request(url, { timeout: 5000 });
+								data = await request(url, { timeout: ATTEMPT_TIMEOUTS[attempt] });
 								break;
 							} catch (error) {
 								const status = error.response?.status;
 								const transient = status ? [502, 503, 504].includes(status)
 									: ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT', 'ECONNREFUSED'].includes(error.code);
-								if (!transient || attempt >= 2) throw error;
+								if (!transient || attempt >= ATTEMPT_TIMEOUTS.length - 1) throw error;
+								if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') publish(entry, { ...entry.snapshot, waking: true });
 								await sleep(attempt === 0 ? 400 : 1000);
 							}
 						}
@@ -46,7 +51,7 @@ export function createPublicResource({ request, ttlMs = 60000, now = Date.now, s
 						return data;
 					} catch (error) {
 						entry.expires = 0;
-						publish(entry, { ...entry.snapshot, loading: false, error });
+						publish(entry, { data: entry.snapshot.data, loading: false, error });
 						throw error;
 					} finally { entry.pending = null; }
 				});
