@@ -25,13 +25,15 @@ const MENU_LINKS = [
 const MENU_SERVICES = [["house-cleaning", "Cleaning"], ["plumbing", "Plumbing"], ["electrical-repair", "Electrical"], ["mens-haircut", "Haircut"]];
 const SECTIONS = ["contact", "work-with-us", "how-it-works", "services"];
 
-/** Which landing section is under the bar. */
-function useSection(pathname) {
+/** Whether the page has moved, and which landing section is under the bar. */
+function useScrollPlace(pathname) {
+	const [moved, setMoved] = useState(false);
 	const [section, setSection] = useState("home");
 	useEffect(() => {
 		let frame = 0;
 		const read = () => {
 			frame = 0;
+			setMoved(window.scrollY > 20);
 			setSection(pathname === "/"
 				? SECTIONS.find((id) => { const node = document.getElementById(id); return node && node.getBoundingClientRect().top < 220; }) || "home"
 				: "");
@@ -41,7 +43,7 @@ function useSection(pathname) {
 		window.addEventListener("scroll", onScroll, { passive: true });
 		return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
 	}, [pathname]);
-	return section;
+	return { moved, section };
 }
 
 /** The lit pill behind an item, and the balloon that drifts along under the bar to follow it. */
@@ -165,7 +167,7 @@ export default function Navbar() {
 	const location = useLocation();
 	const navigate = useNavigate();
 	const [menuOpen, setMenuOpen] = useState(false);
-	const section = useSection(location.pathname);
+	const { moved, section } = useScrollPlace(location.pathname);
 	const closeMenu = useCallback(() => setMenuOpen(false), []);
 
 	useEffect(() => { setMenuOpen(false); }, [location]);
@@ -184,29 +186,33 @@ export default function Navbar() {
 	return (
 		<MotionConfig reducedMotion="user">
 			<div className="pointer-events-none sticky top-0 z-50 w-full px-3 pt-3 sm:px-5">
-				{/* On desktop the bar is only as wide as what's in it. */}
-				<div className="pointer-events-auto relative z-50 mx-auto flex h-16 items-center justify-between rounded-full pl-4 pr-2.5 island sm:max-w-xl sm:pl-5 lg:w-fit lg:max-w-full lg:gap-5 xl:gap-9">
-					<Logo to="/" size="md" theme="primary" />
-					<DesktopLinks active={active} />
+				<div className="relative z-50 mx-auto flex h-16 items-center justify-between sm:max-w-xl lg:w-fit lg:max-w-full lg:gap-3 xl:gap-6">
+					{/* The logo stands on its own; it only gets a backing once the page scrolls under it. */}
+					<div className={`pointer-events-auto relative flex h-14 items-center px-2 sm:px-3 before:absolute before:inset-0 before:-z-10 before:rounded-full before:transition-opacity before:duration-300 before:island ${moved && !menuOpen ? "before:opacity-100" : "before:opacity-0"}`}>
+						<Logo to="/" size="md" theme="primary" />
+					</div>
+					<div className="pointer-events-auto flex h-full items-center gap-1.5 rounded-full px-1.5 island sm:gap-2 sm:px-2.5 lg:gap-5 xl:gap-9">
+						<DesktopLinks active={active} />
 
-					<div className="flex items-center gap-1.5 sm:gap-2">
-						{isValid ? (
-							<>
-								<Button to={dashboardPath} variant="secondary" size="sm" icon={LayoutDashboard} className="whitespace-nowrap max-md:!hidden">{user.role === "customer" ? "My bookings" : "Dashboard"}</Button>
-								<NotificationBell />
-								<AccountMenu user={user} />
-							</>
-						) : (
-							<>
-								<Button to="/login" variant="quiet" size="sm" className="max-lg:!hidden">Log in</Button>
-								<Button to="/sign-up" size="sm" className="max-[359px]:!hidden">Sign up</Button>
-							</>
-						)}
-						<button type="button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle Navigation Menu" aria-expanded={menuOpen} aria-controls="site-menu"
-							className="flex h-11 w-11 shrink-0 flex-col items-center justify-center gap-[5px] rounded-full puff text-ink lg:hidden">
-							<span className={`h-[2.5px] w-[18px] rounded-full bg-current transition-transform duration-200 ${menuOpen ? "translate-y-[3.75px] rotate-45" : ""}`} />
-							<span className={`h-[2.5px] rounded-full bg-current transition-all duration-200 ${menuOpen ? "w-[18px] -translate-y-[3.75px] -rotate-45" : "w-3 translate-x-[3px]"}`} />
-						</button>
+						<div className="flex items-center gap-1.5 sm:gap-2">
+							{isValid ? (
+								<>
+									<Button to={dashboardPath} variant="secondary" size="sm" icon={LayoutDashboard} className="whitespace-nowrap max-md:!hidden">{user.role === "customer" ? "My bookings" : "Dashboard"}</Button>
+									<NotificationBell />
+									<AccountMenu user={user} />
+								</>
+							) : (
+								<>
+									<Button to="/login" variant="quiet" size="sm" className="max-lg:!hidden">Log in</Button>
+									<Button to="/sign-up" size="sm" className="max-[359px]:!hidden">Sign up</Button>
+								</>
+							)}
+							<button type="button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle Navigation Menu" aria-expanded={menuOpen} aria-controls="site-menu"
+								className="flex h-11 w-11 shrink-0 flex-col items-center justify-center gap-[5px] rounded-full puff text-ink lg:hidden">
+								<span className={`h-[2.5px] w-[18px] rounded-full bg-current transition-transform duration-200 ${menuOpen ? "translate-y-[3.75px] rotate-45" : ""}`} />
+								<span className={`h-[2.5px] rounded-full bg-current transition-all duration-200 ${menuOpen ? "w-[18px] -translate-y-[3.75px] -rotate-45" : "w-3 translate-x-[3px]"}`} />
+							</button>
+						</div>
 					</div>
 				</div>
 				<AnimatePresence>
