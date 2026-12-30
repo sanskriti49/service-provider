@@ -245,12 +245,13 @@ export default function AdminDashboard() {
 				kyc_status: newKycStatus,
 				kyc_version: inspectingProvider?.kyc_version,
 				rejection_reason: reason,
+				revoke: newKycStatus === "rejected" && Boolean(inspectingProvider?.is_verified),
 			});
 			if (res.data?.success) {
 				toast.success(
 					newKycStatus === "verified"
-						? "Provider identity verified & Gold Verified Pro badge awarded!"
-						: `KYC status set to ${newKycStatus}`,
+						? "ID verified"
+						: "The provider has been asked for a new document",
 				);
 				fetchProviders(providersMeta.page);
 				if (inspectingProvider?.user_id === providerId) {
@@ -259,6 +260,7 @@ export default function AdminDashboard() {
 							? {
 									...prev,
 									kyc_status: newKycStatus,
+									kyc_version: res.data.kyc_version,
 									is_verified: newKycStatus === "verified",
 									verification_badge:
 										newKycStatus === "verified" ? "verified_pro" : null,
@@ -1328,7 +1330,7 @@ export default function AdminDashboard() {
 										<VerifiedBadge size="sm" />
 									) : (
 										<span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/20 capitalize">
-											{inspectingProvider.kyc_status || "Pending Review"}
+											{(inspectingProvider.kyc_status || "not submitted").replaceAll("_", " ")}
 										</span>
 									)}
 								</div>
@@ -1341,7 +1343,7 @@ export default function AdminDashboard() {
 										<span className="font-medium text-white capitalize">
 											{inspectingProvider.kyc_doc_type
 												? inspectingProvider.kyc_doc_type.replace("_", " ")
-												: "Aadhaar / Government ID"}
+												: "Not provided"}
 										</span>
 									</div>
 									<div>
@@ -1396,20 +1398,26 @@ export default function AdminDashboard() {
 									</span>
 									<div className="flex items-center gap-2">
 										{!inspectingProvider.is_verified ? (
-											<button
-												disabled={
-													actionInProgress === inspectingProvider.user_id
-												}
-												onClick={() =>
-													handleUpdateProviderKyc(
-														inspectingProvider.user_id,
-														"verified",
-													)
-												}
-												className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-neutral-950 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-md disabled:opacity-50"
-											>
-												<ShieldCheck size={14} /> Grant Verified Pro Badge
-											</button>
+											inspectingProvider.kyc_status === "pending" ? <>
+												<button
+													type="button"
+													disabled={actionInProgress === inspectingProvider.user_id}
+													onClick={() => handleUpdateProviderKyc(inspectingProvider.user_id, "rejected")}
+													className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-rose-300 border border-rose-500/20 font-medium text-xs transition cursor-pointer disabled:opacity-50"
+												>
+													Reject documents
+												</button>
+												<button
+													type="button"
+													disabled={actionInProgress === inspectingProvider.user_id}
+													onClick={() => handleUpdateProviderKyc(inspectingProvider.user_id, "verified")}
+													className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+												>
+													<ShieldCheck size={14} /> Verify ID
+												</button>
+											</> : <span className="text-[11px] text-slate-400">
+												{inspectingProvider.kyc_status === "rejected" ? "Waiting for a new document" : "No documents to review yet"}
+											</span>
 										) : (
 											<button
 												disabled={
@@ -1441,7 +1449,7 @@ export default function AdminDashboard() {
 										}
 										className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer transition-colors"
 									>
-										Approve Provider &amp; Badge
+										Approve Provider
 									</button>
 								)}
 								{inspectingProvider.status !== "rejected" && (

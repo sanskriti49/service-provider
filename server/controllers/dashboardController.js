@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { upcomingPredicate } = require("../utils/bookingLifecycle");
 
 const getCustomerDashboardStats = async (req, res) => {
 	const userId = req.user.id;
@@ -21,7 +22,7 @@ const getCustomerDashboardStats = async (req, res) => {
                 FROM bookings b
                 JOIN services s ON s.id=b.service_id
                 JOIN users u ON u.id=b.provider_id
-                WHERE b.user_id=$1 AND b.date >= CURRENT_DATE AND b.status != 'cancelled'
+                WHERE b.user_id=$1 AND ${upcomingPredicate}
                   AND (b.payment_method = 'cod' OR b.payment_status = 'paid')
                 ORDER BY b.date ASC, b.start_time ASC
                 LIMIT 1`,
@@ -61,9 +62,9 @@ const getProviderDashboardStats = async (req, res) => {
 			db.query(
 				`SELECT 
                     COALESCE(SUM(CASE WHEN status = 'completed' THEN price ELSE 0 END), 0) AS total_earnings,
-                    COUNT(CASE WHEN status IN ('pending', 'confirmed', 'in_progress') THEN 1 END) AS active_jobs,
+                    COUNT(CASE WHEN status IN ('booked', 'confirmed', 'in_progress') OR (status = 'pending' AND (payment_method = 'cod' OR payment_status = 'paid')) THEN 1 END) AS active_jobs,
                     COUNT(CASE WHEN status = 'completed' THEN 1 END) AS completed_jobs,
-                    COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending_jobs,
+                    COUNT(CASE WHEN status = 'pending' AND (payment_method = 'cod' OR payment_status = 'paid') THEN 1 END) AS pending_jobs,
                     COUNT(DISTINCT user_id) AS total_customers
                  FROM bookings 
                  WHERE provider_id = $1`,

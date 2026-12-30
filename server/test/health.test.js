@@ -38,3 +38,21 @@ test("health distinguishes unavailable DB from live process and volatile queue f
 	assert.equal(JSON.stringify(broken).includes("secret"), false);
 	assert.equal((await get("live")).status, 200);
 });
+
+test("a database behind the code is reported locally and blocks a production rollout", async (t) => {
+	const check = async (production, pending) => {
+		const app = express();
+		app.use("/health", createHealthRouter({
+			db: { query: async () => {} }, eventQueue: { getStats: async () => ({ engine: "bullmq" }) },
+			pendingMigrations: async () => pending, production,
+		}));
+		const server = http.createServer(app);
+		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+		t.after(() => { server.closeAllConnections(); return new Promise((resolve) => server.close(resolve)); });
+		const res = await fetch(`http://127.0.0.1:${server.address().port}/health/ready`);
+		return [res.status, (await res.json()).checks.schema];
+	};
+	assert.deepEqual(await check(false, ["ledger"]), [200, { status: "behind", pending: ["ledger"] }]);
+	assert.deepEqual(await check(true, ["ledger"]), [503, { status: "behind", pending: ["ledger"] }]);
+	assert.deepEqual(await check(true, []), [200, { status: "current" }]);
+});

@@ -21,7 +21,9 @@ const verifyToken = async (req, res, next) => {
 			return res.status(401).json({ error: "Token has been revoked. Please log in again." });
 		}
 
-		const verified = jwt.verify(token, process.env.JWT_SECRET);
+		let verified;
+		try { verified = jwt.verify(token, process.env.JWT_SECRET); }
+		catch { return res.status(401).json({ error: "Invalid Token" }); }
 
 		// 2. Fast L1/L2 cache path: avoids running redundant SELECT queries on every single request
 		const cachedUser = await cache.getAsync(`auth_user:${verified.id}`);
@@ -42,10 +44,11 @@ const verifyToken = async (req, res, next) => {
 		req.user = result.rows[0];
 		// Cache verified user for 60s
 		cache.set(`auth_user:${verified.id}`, req.user, 60000);
-		next();
 	} catch (err) {
-		res.status(400).json({ error: "Invalid Token" });
+		// The database failed, not the token. Signing the person out would be wrong.
+		return next(err);
 	}
+	next();
 };
 
 module.exports = verifyToken;

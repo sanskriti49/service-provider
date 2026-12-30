@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
  *
  * Consistent across Landing, Admin Dashboard, Provider Dashboard, Auth, and Footer:
  * - Illustrated floating lamp with reduced-motion-aware animation
- * - Original Lobster Two lettering with the lamp's violet and brass
+ * - Original Lobster Two lettering with an ink, orchid, and amber palette
  * - Harmonious theme variants (dark/light/primary)
  * - Optional link wrapping
  */
@@ -52,11 +52,11 @@ export default function Logo({
 			suffix: "taskgenie-wordmark-accent--dark",
 		},
 		light: {
-			prefix: "text-[#4a1fa8]",
+			prefix: "text-[#2f184b]",
 			suffix: "taskgenie-wordmark-accent--light",
 		},
 		primary: {
-			prefix: "text-[#4a1fa8]",
+			prefix: "text-[#2f184b]",
 			suffix: "taskgenie-wordmark-accent--light",
 		},
 	};
@@ -89,7 +89,10 @@ export default function Logo({
 			style={resolvedSize.customTextStyle}
 		>
 			<span className={currentTheme.prefix}>Task</span>
-			<span className={`taskgenie-wordmark-accent ${currentTheme.suffix}`}>
+			{/* The padding keeps the left swash of the "G" from being clipped by background-clip: text. */}
+			<span
+				className={`taskgenie-wordmark-accent inline-block pl-2 -ml-2 pr-1.5 py-0.5 ${currentTheme.suffix}`}
+			>
 				Genie
 			</span>
 		</span>

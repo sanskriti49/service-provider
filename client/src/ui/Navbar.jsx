@@ -337,13 +337,19 @@ export default function Navbar() {
 		navigate("/login");
 	};
 
+	const joined = moved && !menuOpen;
+	const backing =
+		"before:absolute before:inset-0 before:-z-10 before:rounded-full before:island before:transition-opacity before:duration-300";
+
 	return (
 		<MotionConfig reducedMotion="user">
 			<div className="pointer-events-none sticky top-0 z-50 w-full px-3 pt-3 sm:px-5">
-				<div className="relative z-50 mx-auto flex h-16 items-center justify-between sm:max-w-xl lg:w-fit lg:max-w-full lg:gap-3 xl:gap-6">
-					{/* The logo stands on its own; it only gets a backing once the page scrolls under it. */}
+				{/* At the top of the page the logo stands free beside the menu. Once the page moves, both share one bar and the logo settles to its size. */}
+				<div
+					className={`relative z-50 mx-auto flex h-16 items-center justify-between sm:max-w-xl lg:w-fit lg:max-w-full lg:gap-3 xl:gap-6 ${backing} ${joined ? "before:opacity-100" : "before:opacity-0"}`}
+				>
 					<div
-						className={`pointer-events-auto relative flex h-16 items-center px-2 sm:px-3 before:absolute before:inset-0 before:-z-10 before:rounded-full before:transition-opacity before:duration-300 before:island ${moved && !menuOpen ? "before:opacity-100" : "before:opacity-0"}`}
+						className={`pointer-events-auto flex h-16 origin-left items-center pl-3 transition-transform duration-300 motion-reduce:transition-none sm:pl-4 ${joined ? "scale-[0.84]" : ""}`}
 					>
 						<Logo
 							to="/"
@@ -351,7 +357,9 @@ export default function Navbar() {
 							theme="primary"
 						/>
 					</div>
-					<div className="pointer-events-auto flex h-full items-center gap-1.5 rounded-full px-1.5 island sm:gap-2 sm:px-2.5 lg:gap-5 xl:gap-9">
+					<div
+						className={`pointer-events-auto relative flex h-full items-center gap-1.5 rounded-full px-1.5 sm:gap-2 sm:px-2.5 lg:gap-5 xl:gap-9 ${backing} ${joined ? "before:opacity-0" : "before:opacity-100"}`}
+					>
 						<DesktopLinks active={active} />
 
 						<div className="flex items-center gap-1.5 sm:gap-2">

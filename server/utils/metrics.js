@@ -76,7 +76,8 @@ function metricsMiddleware(req, res, next) {
 	const endTimer = httpRequestDurationSeconds.startTimer();
 
 	res.on("finish", () => {
-		const route = req.route ? req.baseUrl + req.route.path : req.baseUrl || req.path || "unknown";
+		// Never the raw path: each address a scanner makes up would become a series kept forever.
+		const route = req.route ? req.baseUrl + req.route.path : req.baseUrl || "unmatched";
 		const statusCode = res.statusCode.toString();
 
 		endTimer({

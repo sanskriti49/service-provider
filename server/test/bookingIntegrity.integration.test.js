@@ -44,6 +44,9 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 	const { providerLedgerSchema } = require("../migrations/migrate_provider_ledger");
 	await pool.query(providerLedgerSchema.replaceAll("public.", `${schema}.`));
 	await pool.query(providerLedgerSchema.replaceAll("public.", `${schema}.`));
+	const { lifecycleSchema } = require("../migrations/pending");
+	await pool.query(lifecycleSchema.replaceAll("public.", `${schema}.`));
+	await pool.query(lifecycleSchema.replaceAll("public.", `${schema}.`));
 	const { EventQueue } = require("../utils/eventQueue");
 	const eventQueue = new EventQueue({ db: stubDb });
 	await pool.query("CREATE FUNCTION fixture_coordinate_sync() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$");
@@ -95,7 +98,7 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 		const changed=await change(first.booking_id); assert.equal(changed.statusCode,200,JSON.stringify(changed.data));
 		const jobs=await pool.query("SELECT * FROM notification_outbox WHERE payload->>'message' LIKE $1",[`%${first.booking_id}%`]);
 		assert.equal(jobs.rows.length,2); assert.ok(jobs.rows.every(row=>row.status==="pending"));
-		const notifJobs=await pool.query("SELECT * FROM notification_outbox WHERE payload->'notifData'->>'booking_id'=$1",[first.booking_id]);
+		const notifJobs=await pool.query("SELECT * FROM notification_outbox WHERE payload->'notifData'->>'booking_id'=$1 AND payload->>'type'='booking_status'",[first.booking_id]);
 		assert.equal(notifJobs.rows.length,1); assert.equal(notifJobs.rows[0].event_type,"SEND_NOTIFICATION");
 		assert.equal(notifJobs.rows[0].status,"pending");
 		const second=(await book("10:00","cod",{date:"2040-05-02"})).data.booking;

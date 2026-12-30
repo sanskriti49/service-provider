@@ -305,7 +305,7 @@ async function recordOnlineCapture(client, booking, metadata = {}) {
 	return { recorded: Boolean(inserted), duplicate: !inserted, snapshot };
 }
 
-async function recordBookingCompletion(client, booking) {
+async function recordBookingCompletion(client, booking, { sourceEventType = "booking_completed" } = {}) {
 	if (!booking) return { recorded: false, reason: "missing_booking" };
 	await lockProvider(client, booking.provider_id);
 	const snapshot = await ensureBookingSnapshot(client, booking, {
@@ -400,7 +400,7 @@ async function recordBookingCompletion(client, booking) {
 		accountBucket: "pending_escrow",
 		amountPaise: -releaseAmount,
 		paymentMethod: "online",
-		sourceEventType: "booking_completed",
+		sourceEventType,
 		sourceEventId: booking.booking_id,
 	});
 	await insertLedgerEntry(client, {
@@ -413,7 +413,7 @@ async function recordBookingCompletion(client, booking) {
 		paymentMethod: "online",
 		commissionBps: snapshot.commission_bps,
 		minFeePaise: snapshot.min_fee_paise,
-		sourceEventType: "booking_completed",
+		sourceEventType,
 		sourceEventId: booking.booking_id,
 	});
 	if (deltaCommission > 0n) {
@@ -427,7 +427,7 @@ async function recordBookingCompletion(client, booking) {
 			paymentMethod: "online",
 			commissionBps: snapshot.commission_bps,
 			minFeePaise: snapshot.min_fee_paise,
-			sourceEventType: "booking_completed",
+			sourceEventType,
 			sourceEventId: booking.booking_id,
 		});
 	}

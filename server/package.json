@@ -12,6 +12,8 @@
 		"ensure-providers": "node seeds/ensureAllProviders.js",
 		"reset-db": "node resetDb.js",
 		"migrate": "node migrations/create_tables.js",
+		"migrate:status": "node scripts/migrate.js --status",
+		"migrate:pending": "node scripts/migrate.js",
 		"migrate:chat": "node migrations/migrate_chat.js",
 		"migrate:integrity": "node migrations/migrate_booking_integrity.js",
 		"migrate:locations": "node migrations/migrate_booking_location.js",

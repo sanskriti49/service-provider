@@ -16,7 +16,8 @@ const verifyRecaptcha = async (req, res, next) => {
 
 		const response = await axios.post(
 			"https://challenges.cloudflare.com/turnstile/v0/siteverify",
-			formData
+			formData,
+			{ timeout: 5000 },
 		);
 
 		const { success } = response.data;
@@ -29,8 +30,8 @@ const verifyRecaptcha = async (req, res, next) => {
 
 		next();
 	} catch (err) {
-		console.error("Turnstile verification error:", err);
-		return res.status(500).json({ error: "Verification server error" });
+		console.error("Turnstile verification error:", err.code || err.message);
+		return res.status(503).json({ error: "We couldn't check that you're human. Please try again in a moment." });
 	}
 };
 

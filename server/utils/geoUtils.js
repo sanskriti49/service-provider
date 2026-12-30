@@ -81,7 +81,56 @@ function calculateMatchScore({
 	return Math.min(100, Math.max(0, totalScore));
 }
 
+// Road times between two places barely change, and the free map server allows only light use.
+const ROUTE_TTL_MS = 6 * 3600000;
+const ROUTE_LIMIT = 20000;
 const routeCache = new Map();
+const routeRequests = new Map();
+// After a few failures in a row, stop asking for a while: otherwise everyone who books
+// during a map outage waits out the full timeout for the same answer.
+const ROUTE_FAILURES = 4;
+const ROUTE_PAUSE_MS = 15000;
+let routeFailures = 0;
+let routePausedUntil = 0;
+
+const placeKey = p => `${Number(p[0]).toFixed(5)},${Number(p[1]).toFixed(5)}`;
+
+function cachedRoute(origin, destination) {
+  if (calculateHaversineDistance(origin[1], origin[0], destination[1], destination[0]) < 0.01) return { to: 0, from: 0 };
+  const hit = routeCache.get(`${placeKey(origin)}|${placeKey(destination)}`);
+  return hit && hit.expires > Date.now() ? hit : null;
+}
+
+async function requestRoutes(origin, destinations) {
+  if (Date.now() < routePausedUntil) throw new Error("Map service is paused after repeated failures");
+  try {
+    const points = [origin, ...destinations];
+    const indices = points.map((_, i) => i).join(";");
+    const base = process.env.OSRM_URL || "https://router.project-osrm.org";
+    const response = await axios.get(`${base}/table/v1/driving/${points.map(p => p.join(",")).join(";")}?sources=${indices}&destinations=${indices}&annotations=duration`, {
+      timeout: 2500
+    });
+    routeFailures = 0;
+    const matrix = response.data?.durations;
+    const to = destinations.map((_, i) => matrix?.[0]?.[i + 1]);
+    const from = destinations.map((_, i) => matrix?.[i + 1]?.[0]);
+    if ([...to, ...from].some(v => typeof v !== "number" || !Number.isFinite(v) || v < 0)) throw new Error("A route could not be verified");
+    for (let i = 0; i < destinations.length; i++) {
+      if (routeCache.size >= ROUTE_LIMIT) routeCache.delete(routeCache.keys().next().value);
+      routeCache.set(`${placeKey(origin)}|${placeKey(destinations[i])}`, {
+        to: Math.ceil(to[i] / 60), from: Math.ceil(from[i] / 60), expires: Date.now() + ROUTE_TTL_MS
+      });
+    }
+  } catch (err) {
+    if (err.message !== "A route could not be verified" && ++routeFailures >= ROUTE_FAILURES) {
+      routeFailures = 0;
+      routePausedUntil = Date.now() + ROUTE_PAUSE_MS;
+      console.warn(JSON.stringify({ event: "map_service_paused", reason: err.code || err.message }));
+    }
+    throw err;
+  }
+}
+
 async function getDirectionalTravelDurations(origin, destinations, {
   strict = true
 } = {}) {
@@ -90,54 +139,35 @@ async function getDirectionalTravelDurations(origin, destinations, {
     from: []
   };
   if (!validCoordinates(origin?.[1], origin?.[0]) || destinations.some(p => !validCoordinates(p?.[1], p?.[0]))) throw new Error("Valid routing coordinates required");
-  const fallback = destinations.map(([lng, lat]) => estimateTravelTimeMinutes(calculateHaversineDistance(origin[1], origin[0], lat, lng) * 1.5));
-  if (destinations.every(p => calculateHaversineDistance(origin[1], origin[0], p[1], p[0]) < 0.01)) return {
-    to: destinations.map(() => 0),
-    from: destinations.map(() => 0)
-  };
-  const key = JSON.stringify([origin, destinations]);
-  const cached = routeCache.get(key);
-  if (cached && cached.expires > Date.now()) return cached.value;
-  if (destinations.length > 25) {
-    const parts = [];
-    for (let i = 0; i < destinations.length; i += 25) parts.push(await getDirectionalTravelDurations(origin, destinations.slice(i, i + 25), {
-      strict
-    }));
-    return {
-      to: parts.flatMap(p => p.to),
-      from: parts.flatMap(p => p.from)
-    };
-  }
   try {
-    const points = [origin, ...destinations];
-    const indices = points.map((_, i) => i).join(";");
-    const base = process.env.OSRM_URL || "https://router.project-osrm.org";
-    const response = await axios.get(`${base}/table/v1/driving/${points.map(p => p.join(",")).join(";")}?sources=${indices}&destinations=${indices}&annotations=duration`, {
-      timeout: 2500
-    });
-    const matrix = response.data?.durations;
-    const to = destinations.map((_, i) => matrix?.[0]?.[i + 1]);
-    const from = destinations.map((_, i) => matrix?.[i + 1]?.[0]);
-    if ([...to, ...from].some(v => typeof v !== "number" || !Number.isFinite(v) || v < 0)) throw new Error("A route could not be verified");
-    const value = {
-      to: to.map(v => Math.ceil(v / 60)),
-      from: from.map(v => Math.ceil(v / 60))
-    };
-    if (routeCache.size >= 500) routeCache.delete(routeCache.keys().next().value);
-    routeCache.set(key, {
-      value,
-      expires: Date.now() + 60000
-    });
-    return value;
+    const missing = [...new Map(destinations.filter(p => !cachedRoute(origin, p)).map(p => [placeKey(p), p])).values()];
+    for (let i = 0; i < missing.length; i += 25) {
+      const part = missing.slice(i, i + 25);
+      const key = [origin, ...part].map(placeKey).join("|");
+      // Several people looking at the same provider share one lookup.
+      if (!routeRequests.has(key)) routeRequests.set(key, requestRoutes(origin, part).finally(() => routeRequests.delete(key)));
+      await routeRequests.get(key);
+    }
+    const routes = destinations.map(p => cachedRoute(origin, p));
+    if (routes.some(route => !route)) throw new Error("A route could not be verified");
+    return { to: routes.map(r => r.to), from: routes.map(r => r.from) };
   } catch (err) {
-    if (!strict) return {
-      to: fallback,
-      from: fallback
-    };
+    if (!strict) {
+      const fallback = destinations.map(([lng, lat]) => estimateTravelTimeMinutes(calculateHaversineDistance(origin[1], origin[0], lat, lng) * 1.5));
+      return {
+        to: fallback,
+        from: fallback
+      };
+    }
     const unavailable = new Error("Travel availability couldn't be verified. Please retry shortly.");
     unavailable.code = "ROUTING_UNAVAILABLE";
     throw unavailable;
   }
+}
+
+/** Longer than any realistic drive: 1.6x the straight line at 15 km/h, plus 15 minutes. */
+function worstCaseTravelMinutes(origin, destination) {
+  return Math.ceil(calculateHaversineDistance(origin[1], origin[0], destination[1], destination[0]) * 1.6 / 15 * 60) + 15;
 }
 async function getBatchedTravelDurations(origin, destinations) {
   if (!origin || !destinations?.length) return [];
@@ -157,5 +187,6 @@ module.exports = {
 	calculateMatchScore,
 	getBatchedTravelDurations,
 	getDirectionalTravelDurations,
+	worstCaseTravelMinutes,
 	formatPostGisPoint,
 };

@@ -22,12 +22,29 @@ class LockAcquisitionError extends Error {
 }
 
 /**
+ * Acquires a lock, optionally queueing for it. Two people booking different times with one
+ * provider both succeed a moment apart, and nobody holds a database connection while waiting.
+ */
+async function acquireLock(resourceKey, ttlMs = 8000, { waitMs = 0 } = {}) {
+	const deadline = Date.now() + waitMs;
+	let pause = 40;
+	for (;;) {
+		const lock = await tryLock(resourceKey, ttlMs);
+		const left = deadline - Date.now();
+		if (lock.acquired || left <= 0) return lock;
+		// Spread the retries out, or everyone waiting would ask again at the same instant.
+		await new Promise((resolve) => setTimeout(resolve, Math.min(left, pause * (0.5 + Math.random()))));
+		pause = Math.min(250, pause * 1.4);
+	}
+}
+
+/**
  * Attempts to acquire an exclusive distributed lock.
  * @param {string} resourceKey Unique key identifying the locked resource
  * @param {number} ttlMs Time to live in milliseconds before auto-expiry (prevents deadlocks)
  * @returns {Promise<{ acquired: boolean, token: string | null, key: string }>}
  */
-async function acquireLock(resourceKey, ttlMs = 8000) {
+async function tryLock(resourceKey, ttlMs) {
 	const key = `lock:${resourceKey}`;
 	const token = crypto.randomBytes(16).toString("hex");
 
@@ -76,7 +93,8 @@ async function releaseLock(key, token) {
 		if (isRedisReady()) {
 			const redis = getRedisClient();
 			const result = await redis.eval(RELEASE_LUA_SCRIPT, 1, key, token);
-			return result === 1;
+			// Zero can also mean the lock was taken in memory before Redis came back.
+			if (result === 1) return true;
 		}
 	} catch (_) {}
 

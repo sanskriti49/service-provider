@@ -8,6 +8,7 @@ const { kycReviewSchema } = require("./migrate_kyc_review");
 const { supportIdempotencySchema } = require("./migrate_support_idempotency");
 const { reliabilitySchema } = require("./migrate_reliability");
 const { providerLedgerSchema } = require("./migrate_provider_ledger");
+const { lifecycleSchema, kycDefaultsSchema } = require("./pending");
 
 const spatialQueries = [
 	// PostGIS Spatial Extension & Geography Indexing
@@ -302,6 +303,8 @@ const queries = [
 	supportIdempotencySchema,
 	reliabilitySchema,
 	providerLedgerSchema,
+	lifecycleSchema,
+	kycDefaultsSchema,
 ];
 
 const runMigration = async () => {

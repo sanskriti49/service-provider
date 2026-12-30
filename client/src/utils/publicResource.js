@@ -24,12 +24,13 @@ export function createPublicResource({ request, ttlMs = 60000, now = Date.now, s
 			entry.listeners.add(listener);
 			return () => entry.listeners.delete(listener);
 		},
-		read(url, { signal, force = false } = {}) {
+		read(url, { signal, force = false, quiet = false } = {}) {
 			if (signal?.aborted) return Promise.reject(abortError());
 			const entry = entryFor(url);
 			if (!force && entry.expires > now()) return Promise.resolve(entry.snapshot.data);
 			if (!entry.pending) {
-				publish(entry, { data: entry.snapshot.data, loading: true, error: null });
+				// A background retry leaves the error on screen instead of flickering to "loading".
+				if (!quiet) publish(entry, { data: entry.snapshot.data, loading: true, error: null });
 				entry.pending = Promise.resolve().then(async () => {
 					try {
 						let data;

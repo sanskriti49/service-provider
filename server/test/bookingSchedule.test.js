@@ -26,6 +26,7 @@ function fixture({
   const original = instance.require.bind(instance);
   instance.require = id => id === '../utils/geoUtils' ? {
     calculateHaversineDistance: require("../utils/geoUtils").calculateHaversineDistance,
+    worstCaseTravelMinutes: require("../utils/geoUtils").worstCaseTravelMinutes,
     getDirectionalTravelDurations: async (origin, destinations) => {
       routes.push({
         origin,
@@ -189,6 +190,17 @@ test('routing failures fail closed consistently for displayed slots and final bo
   }), {
     status: 503
   });
+});
+test('a map outage still allows slots that any realistic drive would fit', async () => {
+  const near = (start, end) => ({ ...job(start, end), latitude: 0.05, longitude: 0 }); // 5.6 km away
+  const f = fixture({ jobs: [near('18:00', '19:00')], routingError: true });
+  const slots = (await f.availability()).map(slot => slot.start);
+  assert.ok(slots.includes('10:00'), 'hours apart: safe without a map');
+  await f.schedule.validateSchedule(f.client, { ...f.booking, start_time: '10:00' });
+  // 16:30-17:30 leaves 30 minutes: enough for the usual buffer, not provably for the drive.
+  await assert.rejects(f.schedule.validateSchedule(f.client, { ...f.booking, start_time: '16:30' }), { status: 503 });
+  // Overlapping is refused outright whatever the maps say.
+  await assert.rejects(f.schedule.validateSchedule(f.client, { ...f.booking, start_time: '18:00' }), { status: 409 });
 });
 test('unpublished schedules and date exceptions never generate default bookable hours', async () => {
   assert.deepEqual(await fixture({

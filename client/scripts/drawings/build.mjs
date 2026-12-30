@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { svg } from "./pen.mjs";
 import services from "./services.mjs";
-import { scenes, shop, fence, van, home, balloons } from "./scenes.mjs";
+import { scenes, shop, fence, van, home } from "./scenes.mjs";
 import { frontDoor, workbench, window_ } from "./rooms.mjs";
 
 const out = fileURLToPath(new URL("../../public/images/", import.meta.url));
@@ -19,7 +19,7 @@ const jobs = [
 	draw("town/skyline", fence, 1200, 220, 1.6, 0.4),
 	draw("town/van", van, 162, 116, 2, 0.2),
 	draw("town/home", home, 126, 116, 2, 0.2),
-	...balloons.map((body, i) => draw(`town/balloon-${i + 1}`, body, 120, 170, 2, 0.2)),
+	// town/balloon-1..3 are kept from the original town artwork and are not redrawn here.
 	{ name: "taskgenie-lamp-800", width: 800, height: 800, src: `data:image/png;base64,${readFileSync(`${out}taskgenie-lamp-source.png`).toString("base64")}` },
 ].filter(({ name }) => name.includes(process.argv[2] || ""));
 

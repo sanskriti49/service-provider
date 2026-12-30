@@ -101,7 +101,6 @@ async function createUser(req, res, next) {
 				[result.rows[0].id],
 			);
 		}
-		console.log(result.rows);
 		res.status(201).json({
 			message: "User created successfully!",
 			user: result.rows[0],
@@ -112,8 +111,12 @@ async function createUser(req, res, next) {
 }
 async function getUsers(req, res, next) {
 	try {
+		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
+		const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
 		const result = await db.query(
-			`SELECT id,name,email,phone,role,custom_id,photo,bio,location,lat,lng,created_at FROM users`,
+			`SELECT id,name,email,phone,role,custom_id,photo,bio,location,lat,lng,created_at FROM users
+			 ORDER BY created_at DESC, id LIMIT $1 OFFSET $2`,
+			[limit, (page - 1) * limit],
 		);
 		res.json(result.rows);
 	} catch (err) {
@@ -133,7 +136,13 @@ async function getUserByCustomId(req, res, next) {
 		if (result.rows.length === 0) {
 			return res.status(404).json({ error: "User not found" });
 		}
-		res.json(result.rows[0]);
+		const user = result.rows[0];
+		if (req.user?.id !== user.id && req.user?.role !== "admin") {
+			// These IDs are printed on public provider pages. Contact details and home
+			// coordinates are not for whoever types one in.
+			for (const field of ["email", "phone", "lat", "lng"]) delete user[field];
+		}
+		res.json(user);
 	} catch (err) {
 		next(err);
 	}

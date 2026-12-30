@@ -35,6 +35,10 @@ async function createReview(req, res, next) {
 			.json({ error: "Rating must be an integer between 1 and 5" });
 	}
 
+	if (comment != null && (typeof comment !== "string" || comment.length > 2000)) {
+		return res.status(400).json({ error: "Comments can be up to 2000 characters" });
+	}
+
 	const client = await db.connect();
 	try {
 		await client.query("BEGIN");
@@ -255,7 +259,7 @@ async function getProviderReviews(req, res, next) {
 			})),
 		};
 
-		cache.set(cacheKey, responsePayload, 120000);
+		cache.set(cacheKey, responsePayload, 120000, { local: true });
 		res.json(responsePayload);
 	} catch (err) {
 		console.error("Get provider reviews error:", err);
@@ -406,8 +410,7 @@ async function getAllReviews(req, res, next) {
 		let paramIdx = 1;
 
 		if (rating) {
-			if (!booking_id || !UUID_REGEX.test(booking_id)) return res.status(400).json({ error: "A completed booking is required" });
-	const numRating = Number(rating);
+			const numRating = Number(rating);
 			if (!isNaN(numRating) && numRating >= 1 && numRating <= 5) {
 				whereClauses.push(`r.rating = $${paramIdx++}`);
 				params.push(numRating);

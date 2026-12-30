@@ -54,14 +54,11 @@ async function migrateSchema(client) {
 		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS kyc_doc_number text NULL`,
 		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS kyc_doc_front text NULL`,
 		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS kyc_doc_back text NULL`,
-		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS kyc_status varchar(20) DEFAULT 'approved' NOT NULL`,
-		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS is_verified bool DEFAULT true NOT NULL`,
-		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS verification_badge varchar(20) DEFAULT 'pro' NULL`,
-		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS verified_at timestamptz DEFAULT now() NULL`,
-		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS kyc_submitted_at timestamptz DEFAULT now() NULL`,
-		`UPDATE public.providers SET status = 'approved' WHERE status IS NULL OR status = 'pending'`,
-		`UPDATE public.providers SET is_verified = TRUE, verification_badge = 'pro' WHERE is_verified IS NOT TRUE`,
-		`UPDATE public.providers SET kyc_status = 'approved' WHERE kyc_status IS NULL OR kyc_status = 'pending'`,
+		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS kyc_status varchar(20) DEFAULT 'pending' NOT NULL`,
+		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS is_verified bool DEFAULT false NOT NULL`,
+		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS verification_badge varchar(20) NULL`,
+		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS verified_at timestamptz NULL`,
+		`ALTER TABLE public.providers ADD COLUMN IF NOT EXISTS kyc_submitted_at timestamptz NULL`,
 	];
 
 	for (const sql of statements) {
@@ -162,7 +159,7 @@ async function ensureProvidersForPool(pool, poolName) {
 					`INSERT INTO providers (
 						user_id, rating, availability, status, is_verified, verification_badge, kyc_status, verified_at, approved_at
 					 )
-					 VALUES ($1,$2,$3,'approved',TRUE,'pro','approved',NOW(),NOW())
+					 VALUES ($1,$2,$3,'approved',TRUE,'pro','verified',NOW(),NOW())
 					 ON CONFLICT (user_id) DO UPDATE SET
 						rating = EXCLUDED.rating,
 						availability = EXCLUDED.availability,
@@ -232,9 +229,6 @@ async function ensureProvidersForPool(pool, poolName) {
 			await client.query(
 				`UPDATE providers SET
 					status = 'approved',
-					is_verified = TRUE,
-					verification_badge = 'pro',
-					kyc_status = 'approved',
 					rating = COALESCE(rating, 4.8),
 					availability = $1
 				 WHERE user_id = $2`,

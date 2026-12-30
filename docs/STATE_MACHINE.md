@@ -9,7 +9,7 @@ stateDiagram-v2
     [*] --> pending: validated booking creation
     pending --> booked: verified capture before expiry / provider COD acceptance
     pending --> confirmed: provider COD acceptance
-    pending --> expired: stale online hold / late capture
+    pending --> expired: stale online hold / late capture / unanswered cash request
     pending --> cancelled: participant cancellation
     booked --> confirmed: provider
     booked --> in_progress: provider + arrival code
@@ -29,6 +29,7 @@ stateDiagram-v2
 | Admin | pending/booked/confirmed/in_progress -> cancelled | Admin JWT role; refund policy still applies |
 | Verified payment service | pending -> booked, or pending -> expired on late capture | Stored order/amount/INR/captured-state binding, schedule lock, unexpired hold and no conflicting reservation |
 | Reconciler | pending unpaid online -> expired | Expired hold, no recorded capture |
+| Booking automation | pending cash request -> expired | No provider reply within 24 hours, or 15 minutes before the start; offers a replacement provider |
 
 Completed, cancelled, expired and no-show bookings cannot be revived through status
 updates. The dedicated unpaid-release endpoint accepts pending/expired/cancelled
@@ -42,6 +43,15 @@ requests 80%; otherwise cancellation requests 100%. Customer-reported no-show
 requests 100%; provider-reported no-show does not automatically refund. These are
 current application policies, not universal payment-provider rules.
 
+Five wrong arrival or completion codes lock code entry for 15 minutes, doubling with
+each further five up to a day. The count is committed even though the request fails.
+A new completion code from the customer clears the lock.
+
+Every insert and every change of `status` or `payment_status` is appended to
+`booking_events` by a database trigger, so no code path can change a booking without
+leaving a trace. `GET /api/bookings/:id/timeline` returns it to the two participants
+and administrators; anyone else gets the same 404 as for a booking that doesn't exist.
+
 ## Financial states
 
 | Trigger | Financial transition |
@@ -50,6 +60,7 @@ current application policies, not universal payment-provider rules.
 | Verified capture | pending -> paid |
 | Late capture / eligible paid cancellation | paid -> refund_pending with durable refund intent in same transaction |
 | Provider completes COD service | pending -> paid |
+| Provider-reported no-show, 24 hours later | escrow released to the provider less commission, unless a dispute is open |
 | Gateway refund pending | refund_pending |
 | Gateway refund failed | refund_failed; requires reconciliation/operator review |
 | Gateway processed, partial amount | partially_refunded if no other intent remains outstanding |

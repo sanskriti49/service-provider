@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { EventEmitter } = require('node:events');
-const { waitForReady, runDev } = require('./dev.cjs');
+const { waitForReady, superviseApi, runDev } = require('./dev.cjs');
 
 async function fixture(t, handler) {
 	const server = http.createServer(handler);
@@ -100,4 +100,30 @@ test('backend process failure aborts readiness and never launches Vite', async (
 		start: () => { starts++; const child = new EventEmitter(); setImmediate(() => child.emit('exit', 1)); return child; },
 	}), /server exited/);
 	assert.equal(starts, 1);
+});
+
+test('the watchdog restarts a dead API once, explains it, and notices recovery', async () => {
+	const controller = new AbortController();
+	const answers = [true, false, false, false, false, false, true, true];
+	const logs = [];
+	let restarts = 0;
+	await superviseApi({
+		check: async () => { const alive = answers.shift(); if (!answers.length) controller.abort(); return alive; },
+		restart: async () => { restarts++; }, log: line => logs.push(line),
+		signal: controller.signal, intervalMs: 1, failuresBeforeRestart: 2,
+	});
+	assert.equal(restarts, 1);
+	assert.match(logs[0], /stopped responding/);
+	assert.match(logs.at(-1), /API is back/);
+});
+
+test('a single slow check, such as a nodemon reload, does not restart the API', async () => {
+	const controller = new AbortController();
+	const answers = [true, false, false, true, false, true];
+	let restarts = 0;
+	await superviseApi({
+		check: async () => { const alive = answers.shift(); if (!answers.length) controller.abort(); return alive; },
+		restart: async () => { restarts++; }, log: () => {}, signal: controller.signal, intervalMs: 1, failuresBeforeRestart: 3,
+	});
+	assert.equal(restarts, 0);
 });

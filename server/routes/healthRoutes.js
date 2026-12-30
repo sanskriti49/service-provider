@@ -2,7 +2,7 @@ const express = require("express");
 
 // Booking status changes require the outbox schema. Redis delivery can be
 // deferred while PostgreSQL retains intent; expose that state separately.
-function createHealthRouter({ db, eventQueue, updatePoolMetrics = () => {}, getCircuitBreakerStatus = () => ({}) }) {
+function createHealthRouter({ db, eventQueue, updatePoolMetrics = () => {}, getCircuitBreakerStatus = () => ({}), pendingMigrations = async () => [], production = process.env.NODE_ENV === "production" }) {
 	const router = express.Router();
 	router.get("/live", (req, res) => res.json({ status: "alive", uptime: process.uptime(), timestamp: new Date().toISOString() }));
 	router.get("/ready", async (req, res) => {
@@ -18,7 +18,11 @@ function createHealthRouter({ db, eventQueue, updatePoolMetrics = () => {}, getC
 					database: { status: "connected" }, eventQueue: { status: "outbox-unavailable" },
 				}, timestamp: new Date().toISOString() });
 			}
-			res.json({ status: "ready", checks: {
+			// Code that is ahead of its database breaks bookings and payments. In production,
+			// stay unready so a deploy keeps the old version; locally, start and report it.
+			const pending = await pendingMigrations(db);
+			res.status(pending.length && production ? 503 : 200).json({ status: pending.length && production ? "degraded" : "ready", checks: {
+				schema: pending.length ? { status: "behind", pending } : { status: "current" },
 				database: { status: "connected", latencyMs: Date.now() - began, pool },
 				eventQueue: { ...queue, status: queue.engine === "bullmq" ? "configured" : queue.engine === "postgres-outbox" ? "waiting-for-redis" : "volatile-fallback",
 					durable: queue.durable ?? ["bullmq", "postgres-outbox"].includes(queue.engine) },

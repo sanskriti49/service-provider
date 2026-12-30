@@ -24,7 +24,8 @@ const originals = `SELECT b.*, TO_CHAR(b.date,'YYYY-MM-DD') AS date_string, u.na
 	LEFT JOIN services s ON s.id=b.service_id
 	LEFT JOIN bookings r ON r.replaces_booking_id=b.booking_id AND r.user_id=b.user_id
 	LEFT JOIN users ru ON ru.id=r.provider_id
-	WHERE b.user_id=$1 AND b.replacement_offered AND b.status='cancelled' AND b.action_by='provider'`;
+	WHERE b.user_id=$1 AND b.replacement_offered
+	AND ((b.status='cancelled' AND b.action_by='provider') OR (b.status='expired' AND b.action_by='system'))`;
 
 async function originalFor(connection, userId, bookingId) {
 	const { rows } = await connection.query(`${originals} AND b.booking_id=$2`, [userId, bookingId]);
@@ -36,6 +37,7 @@ function summarize(b) {
 	return {
 		booking_id: b.booking_id, date: b.date_string, start_time: b.start_time.slice(0, 5),
 		provider_name: b.provider_name, service_name: b.service_name, cancellation_reason: b.cancellation_reason,
+		unanswered: b.status === "expired",
 		price_paise: b.price == null ? null : Math.round(Number(b.price) * 100),
 		payment_method: b.payment_method, payment_status: b.payment_status,
 		replacement_id: b.replacement_id, replacement_status: b.replacement_status,

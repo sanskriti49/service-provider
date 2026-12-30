@@ -24,7 +24,7 @@ async function getAllServices(req, res, next) {
 		);
 
 		const serviceList = result.rows.map(formatService);
-		cache.set("all_services", serviceList, 300000);
+		cache.set("all_services", serviceList, 300000, { local: true });
 
 		res.json(serviceList);
 	} catch (err) {
@@ -54,7 +54,7 @@ async function getServiceBySlug(req, res, next) {
 		}
 
 		const formatted = formatService(service);
-		cache.set(cacheKey, formatted, 300000);
+		cache.set(cacheKey, formatted, 300000, { local: true });
 
 		res.json(formatted);
 	} catch (err) {

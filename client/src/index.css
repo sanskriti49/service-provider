@@ -377,9 +377,42 @@
 /* ==========================================================================
    Brand Wordmark & Illustration
    ========================================================================== */
-/* Two flat colours from the lamp itself: violet enamel and brass. */
-.taskgenie-wordmark-accent--light { color: #dc7a00; }
-.taskgenie-wordmark-accent--dark { color: #ffc24d; }
+.taskgenie-wordmark-accent {
+	--wordmark-violet: #7334b8;
+	--wordmark-lilac: #9250bb;
+	--wordmark-orchid: #ad4d91;
+	--wordmark-amber: #ad6c28;
+	color: var(--wordmark-violet);
+}
+
+.taskgenie-wordmark-accent--dark {
+	--wordmark-violet: #e0c3ff;
+	--wordmark-lilac: #ccafff;
+	--wordmark-orchid: #edb7d8;
+	--wordmark-amber: #f5ce8c;
+}
+
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+	.taskgenie-wordmark-accent {
+		background-image: linear-gradient(
+			105deg,
+			var(--wordmark-violet) 0%,
+			var(--wordmark-lilac) 34%,
+			var(--wordmark-orchid) 68%,
+			var(--wordmark-amber) 100%
+		);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+}
+
+@media (forced-colors: active) {
+	.taskgenie-wordmark-accent {
+		background-image: none;
+		color: CanvasText;
+	}
+}
 
 /* The lamp is painted in soft pencil; lift it so it holds up at icon size. */
 .taskgenie-lamp-art {

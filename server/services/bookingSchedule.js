@@ -7,7 +7,8 @@ const {
 } = require("../utils/pricing");
 const {
   getDirectionalTravelDurations,
-  calculateHaversineDistance
+  calculateHaversineDistance,
+  worstCaseTravelMinutes
 } = require("../utils/geoUtils");
 const {
   validCoordinates,
@@ -18,13 +19,15 @@ const minutes = value => {
   return h * 60 + m;
 };
 const time = value => `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+// Building a formatter is slow, and availability asks for the date thousands of times.
+const indiaFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit"
+});
 function indiaDate(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).formatToParts(now);
+  const parts = indiaFormat.formatToParts(now);
   const part = type => parts.find(p => p.type === type).value;
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
@@ -87,8 +90,14 @@ async function conflictContext(client, booking, config, existingRows) {
       try {
         durations = await getDirectionalTravelDurations([Number(booking.longitude), Number(booking.latitude)], positioned.map(row => [Number(row.longitude), Number(row.latitude)]));
       } catch (err) {
-        if (err.code === "ROUTING_UNAVAILABLE") throw new BookingError(503, err.message);
-        throw err;
+        if (err.code !== "ROUTING_UNAVAILABLE") throw err;
+        // The map service is away. A gap that fits even the slowest drive is still safe to
+        // book; a tighter one has to wait until the real time can be checked.
+        for (const row of positioned) {
+          const slowest = worstCaseTravelMinutes([Number(booking.longitude), Number(booking.latitude)], [Number(row.longitude), Number(row.latitude)]);
+          Object.assign(row, { knownBefore: row.before, knownAfter: row.after, before: Math.max(row.before, slowest), after: Math.max(row.after, slowest) });
+        }
+        return rows;
       }
       positioned.forEach((row, i) => {
         row.before = Math.max(row.before, durations.from[i] + 5);
@@ -101,8 +110,16 @@ async function conflictContext(client, booking, config, existingRows) {
 function hasConflict(rows, start, end) {
   return rows.some(row => !(end + row.after <= minutes(row.start_time) || start >= minutes(row.end_time) + row.before));
 }
+const UNVERIFIED = "Travel availability couldn't be verified. Please retry shortly.";
+// True when a slot is refused only because the drive could not be looked up.
+const onlyUnverified = (rows, start, end) => rows.some(row => row.knownBefore !== undefined) &&
+  !hasConflict(rows.map(row => ({ ...row, before: row.knownBefore ?? row.before, after: row.knownAfter ?? row.after })), start, end);
 async function assertNoConflicts(client, booking, config) {
-  if (hasConflict(await conflictContext(client, booking, config), minutes(booking.start_time), minutes(booking.end_time))) throw new BookingError(409, "Slot conflicts with another booking or its travel buffer");
+  const rows = await conflictContext(client, booking, config);
+  const start = minutes(booking.start_time), end = minutes(booking.end_time);
+  if (!hasConflict(rows, start, end)) return;
+  if (onlyUnverified(rows, start, end)) throw new BookingError(503, UNVERIFIED);
+  throw new BookingError(409, "Slot conflicts with another booking or its travel buffer");
 }
 async function validateLocationChange(client, booking) {
   const selected = await selectService(client, booking);
@@ -124,6 +141,24 @@ async function validateSchedule(client, booking) {
   await assertNoConflicts(client, booking, config);
   return selected;
 }
+const lastDate = (from, days) => {
+  const last = new Date(`${from}T00:00:00Z`);
+  last.setUTCDate(last.getUTCDate() + days - 1);
+  return last.toISOString().slice(0, 10);
+};
+/** Hours, exceptions and bookings for many providers in four queries, not four for each. */
+async function loadCalendars(client, providerIds, from, days) {
+  const endDate = lastDate(from, days);
+  const [master, exceptions, legacy, bookings] = await Promise.all([client.query("SELECT provider_id,day_of_week,start_time,end_time FROM provider_master_availability WHERE provider_id=ANY($1::uuid[])", [providerIds]), client.query("SELECT provider_id,TO_CHAR(date,'YYYY-MM-DD') AS date_str,is_available,override_slots FROM provider_date_exceptions WHERE provider_id=ANY($1::uuid[]) AND date BETWEEN $2::date AND $3::date", [providerIds, from, endDate]), client.query("SELECT user_id,availability FROM providers WHERE user_id=ANY($1::uuid[])", [providerIds]), client.query(`SELECT provider_id,TO_CHAR(date,'YYYY-MM-DD') AS date_str,start_time,end_time,latitude,longitude,
+   (SELECT name FROM services WHERE id=bookings.service_id) AS service_name FROM bookings
+   WHERE provider_id=ANY($1::uuid[]) AND date BETWEEN $2::date AND $3::date AND ${activeBookingPredicate} ORDER BY date,start_time,booking_id`, [providerIds, from, endDate])]);
+  const calendars = new Map(providerIds.map(id => [id, { master: [], exceptions: [], legacy: undefined, bookings: [] }]));
+  for (const row of master.rows) calendars.get(row.provider_id)?.master.push(row);
+  for (const row of exceptions.rows) calendars.get(row.provider_id)?.exceptions.push(row);
+  for (const row of bookings.rows) calendars.get(row.provider_id)?.bookings.push(row);
+  for (const row of legacy.rows) if (calendars.has(row.user_id)) calendars.get(row.user_id).legacy = row.availability;
+  return calendars;
+}
 async function getAvailability(client, {
   provider_id,
   service_id,
@@ -133,8 +168,8 @@ async function getAvailability(client, {
   latitude,
   longitude,
   radius
-}, now = new Date()) {
-  const selected = await selectService(client, {
+}, now = new Date(), loaded = null) {
+  const selected = loaded?.selected || await selectService(client, {
       provider_id,
       service_id
     }),
@@ -147,10 +182,8 @@ async function getAvailability(client, {
   });
   const first = new Date(`${from}T00:00:00Z`),
     results = [];
-  const last = new Date(first);
-  last.setUTCDate(first.getUTCDate() + days - 1);
-  const endDate = last.toISOString().slice(0, 10);
-  const [master, exceptions, legacy, bookings] = await Promise.all([client.query("SELECT day_of_week,start_time,end_time FROM provider_master_availability WHERE provider_id=$1", [provider_id]), client.query("SELECT TO_CHAR(date,'YYYY-MM-DD') AS date_str,is_available,override_slots FROM provider_date_exceptions WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date", [provider_id, from, endDate]), client.query("SELECT availability FROM providers WHERE user_id=$1", [provider_id]), client.query(`SELECT TO_CHAR(date,'YYYY-MM-DD') AS date_str,start_time,end_time,latitude,longitude,
+  const endDate = lastDate(from, days);
+  const [master, exceptions, legacy, bookings] = loaded ? [{ rows: loaded.calendar.master }, { rows: loaded.calendar.exceptions }, { rows: [{ availability: loaded.calendar.legacy }] }, { rows: loaded.calendar.bookings }] : await Promise.all([client.query("SELECT day_of_week,start_time,end_time FROM provider_master_availability WHERE provider_id=$1", [provider_id]), client.query("SELECT TO_CHAR(date,'YYYY-MM-DD') AS date_str,is_available,override_slots FROM provider_date_exceptions WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date", [provider_id, from, endDate]), client.query("SELECT availability FROM providers WHERE user_id=$1", [provider_id]), client.query(`SELECT TO_CHAR(date,'YYYY-MM-DD') AS date_str,start_time,end_time,latitude,longitude,
    (SELECT name FROM services WHERE id=bookings.service_id) AS service_name FROM bookings
    WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date AND ${activeBookingPredicate} ORDER BY date,start_time,booking_id`, [provider_id, from, endDate])]);
   const snapshot = {
@@ -158,6 +191,8 @@ async function getAvailability(client, {
     exceptions: exceptions.rows,
     legacy: legacy.rows[0]?.availability
   };
+  let unverified = false;
+  const today = indiaDate(now);
   for (let i = 0; i < days; i++) {
     const day = new Date(first);
     day.setUTCDate(first.getUTCDate() + i);
@@ -167,7 +202,7 @@ async function getAvailability(client, {
       date,
       free_slots
     });
-    if (date < indiaDate(now)) continue;
+    if (date < today) continue;
     const booking = {
       provider_id,
       service_id,
@@ -189,7 +224,11 @@ async function getAvailability(client, {
       }
       for (const start of starts) {
         const end = start + duration;
-        if (end >= 1440 || new Date(`${date}T${time(start)}:00+05:30`).getTime() < now.getTime() + 45 * 60000 || hasConflict(conflicts, start, end)) continue;
+        if (end >= 1440 || new Date(`${date}T${time(start)}:00+05:30`).getTime() < now.getTime() + 45 * 60000) continue;
+        if (hasConflict(conflicts, start, end)) {
+          unverified ||= onlyUnverified(conflicts, start, end);
+          continue;
+        }
         if (!free_slots.some(slot => slot.start === time(start))) free_slots.push({
           start: time(start),
           end: time(end),
@@ -202,9 +241,12 @@ async function getAvailability(client, {
     }
     free_slots.sort((a, b) => a.start.localeCompare(b.start));
   }
+  // "Fully booked" would be a guess here; say the check failed instead.
+  if (unverified && !results.some(day => day.free_slots.length)) throw new BookingError(503, UNVERIFIED);
   return results;
 }
 module.exports = {
+  loadCalendars,
   validateSchedule,
   validateLocationChange,
   assertNoConflicts,

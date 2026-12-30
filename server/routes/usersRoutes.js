@@ -3,6 +3,7 @@ const router = express.Router();
 const usersController = require("../controllers/usersController");
 const upload = require("../middleware/upload");
 const authMiddleware = require("../middleware/authMiddleware");
+const { authLimiter } = require("../middleware/rateLimiter");
 
 function requireSelfOrAdmin(req, res, next) {
 	if (!req.user) {
@@ -23,7 +24,7 @@ function requireAdmin(req, res, next) {
 	next();
 }
 
-router.post("/", usersController.createUser);
+router.post("/", authLimiter, usersController.createUser);
 router.get("/", authMiddleware, requireAdmin, usersController.getUsers);
 
 const accountController = require("../controllers/accountController");
@@ -41,7 +42,7 @@ router.post("/payment-methods", authMiddleware, accountController.createPaymentM
 router.delete("/payment-methods/:id", authMiddleware, accountController.deletePaymentMethod);
 router.patch("/payment-methods/:id/default", authMiddleware, accountController.setDefaultPaymentMethod);
 
-router.get("/:custom_id", usersController.getUserByCustomId);
+router.get("/:custom_id", authMiddleware, usersController.getUserByCustomId);
 router.put(
 	"/:id",
 	authMiddleware,

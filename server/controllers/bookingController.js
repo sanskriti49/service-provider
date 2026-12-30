@@ -7,6 +7,7 @@ const { getPriceDetails } = require("../utils/pricing");
 const { sendNotification, emitNotification } = require("../utils/notificationService");
 const { acquireLock, releaseLock } = require("../utils/distributedLock");
 const { createProtectedBreaker } = require("../utils/circuitBreaker");
+const { isTemporaryDbError, sendBusy } = require("../utils/dbErrors");
 
 const razorpay = process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
 	? new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET })
@@ -28,7 +29,7 @@ BigInt.prototype.toJSON = function () {
 	return this.toString();
 };
 
-const { BookingError, assertTransition, serializeBooking, generateOtp, lockBooking } = require("../utils/bookingLifecycle");
+const { BookingError, upcomingPredicate, assertTransition, serializeBooking, generateOtp, lockBooking } = require("../utils/bookingLifecycle");
 const { createPaymentService, verifyHmac, amountInPaise } = require("../services/paymentService");
 const financialLedger = require("../services/financialLedger");
 const paymentService = createPaymentService({
@@ -57,7 +58,7 @@ const paymentService = createPaymentService({
 		}
 	},
 });
-function respondError(res, error) { if (!error.status) console.error("Booking operation failed:", error.code || error.name, error.message); return res.status(error.status || 500).json({ message: error.status ? error.message : "Operation failed. Please retry." }); }
+function respondError(res, error) { if (isTemporaryDbError(error)) { console.warn(JSON.stringify({ event: "database_busy", code: error.code || error.message })); return sendBusy(res, "message"); } if (!error.status) console.error("Booking operation failed:", error.code || error.name, error.message); return res.status(error.status || 500).json({ message: error.status ? error.message : "Operation failed. Please retry." }); }
 const TIME_LIMIT_MINUTES = 10;
 
 const UUID_REGEX =
@@ -141,7 +142,7 @@ async function createBooking(req, res) {
         if (method === "online" && (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET === "placeholder_secret")) {
             throw new BookingError(503, "Online payments are not configured");
         }
-        lock = await acquireLock(`booking:provider:${providerId}:${date}`, 15000);
+        lock = await acquireLock(`booking:provider:${providerId}:${date}`, 15000, { waitMs: 3000 });
         const afterAdmission = await findReplay(db);
         if (afterAdmission) return sendReplay(afterAdmission);
         if (!lock.acquired) throw new BookingError(409, "Provider is being reserved. Please retry this booking attempt.");
@@ -183,14 +184,20 @@ async function createBooking(req, res) {
 
         await financialLedger.ensureBookingSnapshot(client, result.rows[0], { grossPaise: BigInt(amount) });
 
-        let createdNotifications = [];
-        if (value.payment_method !== "online") {
-            // Persist notifications within the transaction for transactional integrity
-            const settled = await Promise.allSettled([
-                sendNotification({ userId: providerId, title: "New booking request", message: "A customer has requested a service.", type: "booking_created", data: { booking_id: bookingId } }, client),
-                sendNotification({ userId: req.user.id, title: "Booking placed", message: "Your booking request was placed.", type: "booking_created", data: { booking_id: bookingId } }, client),
-            ]);
-            createdNotifications = settled.filter((s) => s.status === "fulfilled" && s.value).map((s) => s.value);
+        const createdNotifications = [];
+        if (method !== "online") {
+            // A failed insert aborts the whole transaction, and its COMMIT then quietly rolls
+            // back. Let the failure surface, or the customer is told about a booking that isn't there.
+            for (const [userId, title, message] of [
+                [providerId, "New booking request", "A customer has requested a service."],
+                [req.user.id, "Booking placed", "Your booking request was placed."],
+            ]) {
+                if (typeof eventQueue.publish === "function") {
+                    await eventQueue.publish("SEND_NOTIFICATION", { userId, title, message, type: "booking_created", notifData: { booking_id: bookingId } }, { client });
+                } else {
+                    createdNotifications.push(await sendNotification({ userId, title, message, type: "booking_created", data: { booking_id: bookingId } }, client, { throwOnError: true }));
+                }
+            }
         }
         await client.query("COMMIT");
         client.release();
@@ -220,6 +227,19 @@ async function createBooking(req, res) {
         if (client) client.release();
         if (lock?.acquired) await releaseLock(lock.key, lock.token);
     }
+}
+
+// Five wrong codes pause the booking for 15 minutes, doubling each time up to a day.
+const CODE_ATTEMPTS = 5;
+async function recordWrongCode(client, booking) {
+    const attempts = Number(booking.otp_failed_attempts || 0) + 1;
+    const lockMinutes = attempts % CODE_ATTEMPTS ? 0 : Math.min(15 * 2 ** (attempts / CODE_ATTEMPTS - 1), 1440);
+    await client.query(`UPDATE bookings SET otp_failed_attempts=$2,
+        otp_locked_until=CASE WHEN $3::int > 0 THEN clock_timestamp() + $3::int * INTERVAL '1 minute' END WHERE booking_id=$1`,
+        [booking.booking_id, attempts, lockMinutes]);
+    if (lockMinutes) return { status: 429, message: `Too many wrong codes. Try again in ${lockMinutes} minutes, or ask the customer for a new code.` };
+    const left = CODE_ATTEMPTS - (attempts % CODE_ATTEMPTS);
+    return { status: 400, message: `That code doesn't match. ${left} ${left === 1 ? "try" : "tries"} left.` };
 }
 
 async function updateBookingStatus(req, res) {
@@ -259,7 +279,16 @@ async function updateBookingStatus(req, res) {
             if (status === "in_progress" && Date.now() < startsAt - 15 * 60000) throw new BookingError(409, "Service cannot start more than 15 minutes early");
             const expected = status === "completed" ? booking.completion_otp : booking.otp;
             const supplied = String(otp_provided || req.body.otp || req.body.completion_otp || "").trim();
-            if (!/^\d{4}$/.test(supplied) || !expected || supplied !== expected) throw new BookingError(400, "Invalid service verification code");
+            if (!/^\d{4}$/.test(supplied) || !expected) throw new BookingError(400, "Invalid service verification code");
+            const lockedFor = new Date(booking.otp_locked_until || 0).getTime() - Date.now();
+            if (lockedFor > 0) throw new BookingError(429, `Too many wrong codes. Try again in ${Math.ceil(lockedFor / 60000)} minutes, or ask the customer for a new code.`);
+            if (supplied !== expected) {
+                // Commit the count: rolling it back with the failed request would allow endless guesses.
+                const { message, status: code } = await recordWrongCode(client, booking);
+                await client.query("COMMIT");
+                throw new BookingError(code, message);
+            }
+            if (booking.otp_failed_attempts > 0) await client.query("UPDATE bookings SET otp_failed_attempts=0, otp_locked_until=NULL WHERE booking_id=$1", [booking.booking_id]);
         }
         let paymentStatus = booking.payment_status;
         if (refundPercentage > 0 && booking.payment_method === "online" && booking.payment_status === "paid") {
@@ -387,8 +416,7 @@ async function getProviderHistory(req, res) {
 		const totalPages = Math.ceil(totalRows / limit) || 1;
 
 		const sanitizedRows = dataResult.rows.map((row) => {
-			const { otp, completion_otp, ...safeRow } = row;
-			return safeRow;
+			return serializeBooking(row, req.user);
 		});
 
 		res.json({
@@ -441,12 +469,12 @@ async function getUpcomingBookings(req, res) {
             FROM bookings b
             LEFT JOIN services s ON s.id = b.service_id
             LEFT JOIN users pu ON pu.id = b.provider_id
-            WHERE b.user_id = $1 AND b.date >= CURRENT_DATE AND b.status != 'cancelled'
+            WHERE b.user_id = $1 AND ${upcomingPredicate}
               AND (b.payment_method = 'cod' OR b.payment_status = 'paid')
             ORDER BY b.date ASC, b.start_time ASC
         `;
 		const result = await db.query(q, [req.user.id]);
-		res.json(result.rows);
+		res.json(result.rows.map((booking) => serializeBooking(booking, req.user)));
 	} catch (err) {
 		console.error("Error fetching upcoming bookings:", err);
 		res.status(500).json({ message: "Error fetching upcoming bookings" });
@@ -713,12 +741,21 @@ async function handleRazorpayWebhook(req, res) {
             const id = payload?.payment?.entity?.id;
             if (!id) throw new BookingError(400, "Missing payment ID");
             const payment = await razorpay.payments.fetch(id);
-            await paymentService.finalize(payment.order_id, payment);
+            let outcome = "processed";
+            try { await paymentService.finalize(payment.order_id, payment); }
+            catch (error) {
+                // Not one of our bookings (a payment link, or another environment on the same
+                // account). Record it and accept it: Razorpay retries errors for a day, then
+                // switches the webhook off for every booking.
+                if (error.status !== 404) throw error;
+                outcome = "booking_not_found";
+                console.warn(JSON.stringify({ event: "payment_webhook_unmatched", type: event }));
+            }
             if (eventKey) {
                 await db.query(
-                    `INSERT INTO payment_webhook_events (event_key, event_type, payment_id, payload_hash)
-                     VALUES ($1, $2, $3, $4) ON CONFLICT (event_key) DO NOTHING`,
-                    [eventKey, event, id, payloadHash],
+                    `INSERT INTO payment_webhook_events (event_key, event_type, payment_id, payload_hash, outcome)
+                     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (event_key) DO NOTHING`,
+                    [eventKey, event, id, payloadHash, outcome],
                 );
             }
         } else if (["refund.created", "refund.processed", "refund.failed"].includes(event)) {
@@ -889,6 +926,23 @@ async function getUserHistory(req, res) {
 	}
 }
 
+async function getBookingTimeline(req, res) {
+	const { booking_id } = req.params;
+	if (!UUID_REGEX.test(booking_id)) return res.status(404).json({ message: "Booking not found" });
+	try {
+		const { rows: [booking] } = await db.query("SELECT user_id, provider_id FROM bookings WHERE booking_id = $1", [booking_id]);
+		// The same answer for a missing booking and someone else's: don't confirm which IDs exist.
+		if (!booking || (req.user.role !== "admin" && ![booking.user_id, booking.provider_id].includes(req.user.id))) {
+			return res.status(404).json({ message: "Booking not found" });
+		}
+		const { rows } = await db.query(
+			"SELECT kind, from_value, to_value, actor, created_at FROM booking_events WHERE booking_id = $1 ORDER BY id",
+			[booking_id],
+		);
+		return res.json({ events: rows });
+	} catch (error) { return respondError(res, error); }
+}
+
 async function regenerateCompletionOtp(req, res) {
 	const { booking_id } = req.params;
 	const userId = req.user.id;
@@ -926,7 +980,7 @@ async function regenerateCompletionOtp(req, res) {
 
 		const updateQ = `
 			UPDATE bookings
-			SET completion_otp = $1, updated_at = NOW()
+			SET completion_otp = $1, otp_failed_attempts = 0, otp_locked_until = NULL, updated_at = NOW()
 			WHERE booking_id = $2 AND user_id = $3 AND status IN ('booked','confirmed','in_progress')
 			RETURNING booking_id, completion_otp;
 		`;
@@ -1000,7 +1054,7 @@ async function releaseUnpaidBooking(req, res, authorizedSnapshot) {
             await client.query("ROLLBACK");
             return paymentCheckPending(res);
         }
-        const result = await client.query("UPDATE bookings SET status='cancelled', hold_expires_at=NOW(), updated_at=NOW() WHERE booking_id=$1 RETURNING *", [booking.booking_id]);
+        const result = await client.query("UPDATE bookings SET status='cancelled', action_by=$2, hold_expires_at=NOW(), updated_at=NOW() WHERE booking_id=$1 RETURNING *", [booking.booking_id, req.user.role]);
         if (authorizedSnapshot) await queueStatusEmails(client, booking, "cancelled", booking.payment_status);
         await client.query("COMMIT");
         return res.json({ success: true, message: "Slot released; payment intent retained for reconciliation", booking: serializeBooking(result.rows[0], req.user) });
@@ -1442,4 +1496,5 @@ module.exports = {
 	getRecoveryItems,
 	resumeCheckout,
 	reconcileCustomerRefund,
+	getBookingTimeline,
 };

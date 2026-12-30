@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import api from "../../api/axiosInstance";
 import ChatButton from "../../chat/ChatButton";
 import { bookingStart, formatDay, formatINR, formatTime, shortRef } from "../../utils/format";
+import BookingTimeline from "../../ui/BookingTimeline";
 import CodeBlock from "../../ui/CodeBlock";
 import ReviewModal from "../../ui/ReviewModal";
 import Sheet from "../../ui/Sheet";
@@ -87,6 +88,8 @@ export default function BookingDetailsSheet({ booking, onClose, onCancelBooking,
 					<div className="flex justify-between"><dt className="text-ink-2">Price</dt><dd className="font-bold text-ink">{formatINR(booking.price)}</dd></div>
 					<div className="mt-2 flex justify-between"><dt className="text-ink-2">Payment</dt><dd className="font-semibold text-ink">{cash ? "Cash after the job" : booking.payment_status === "paid" ? "Paid online" : "Online"}</dd></div>
 				</dl>
+
+				<BookingTimeline booking={booking} />
 
 				{booking.status === "completed" && <Button icon={Star} variant={reviewed ? "secondary" : "primary"} className="w-full" onClick={() => setReviewing(true)}>{reviewed ? "Change your review" : `Rate and review ${booking.provider_name?.split(" ")[0] || "your provider"}`}</Button>}
 				{cancellable && (

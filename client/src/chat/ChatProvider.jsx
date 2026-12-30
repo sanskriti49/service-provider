@@ -62,7 +62,15 @@ function ChatSession({ children, user }) {
 		refreshRef.current = refresh;
 		const connected = () => { setConnection("connected"); refresh(); };
 		const disconnected = () => setConnection((previous) => previous === "expired" ? previous : "offline");
-		const failed = (error) => setConnection(/token/i.test(error?.message || "") ? "expired" : "offline");
+		let retry;
+		const failed = (error) => {
+			const expiredToken = /token/i.test(error?.message || "");
+			setConnection(expiredToken ? "expired" : "offline");
+			// The library retries lost connections, not ones the server turned away while busy.
+			// Come back at a random moment so that everyone doesn't return together.
+			clearTimeout(retry);
+			if (!expiredToken && !current.active) retry = setTimeout(() => current.connect(), 3000 + Math.random() * 7000);
+		};
 		const expired = (error) => { if (error?.status === 401) setConnection("expired"); };
 		const activity = () => { clearTimeout(timer); timer = setTimeout(refresh, 250); };
 		const focus = () => {
@@ -85,7 +93,7 @@ function ChatSession({ children, user }) {
 		return () => {
 			alive = false;
 			refreshRef.current = () => {};
-			clearTimeout(timer); clearInterval(interval);
+			clearTimeout(timer); clearTimeout(retry); clearInterval(interval);
 			current?.off("connect", connected);
 			current?.off("disconnect", disconnected);
 			current?.off("connect_error", failed);

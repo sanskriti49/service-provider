@@ -77,3 +77,26 @@ test('local KYC storage cannot use the application tree or production', async ()
     }
   }
 });
+
+test('development needs no KYC settings, and no other environment gets that default', async () => {
+  const names = ['NODE_ENV', 'KYC_STORAGE_DRIVER', 'KYC_PRIVATE_DIRECTORY', 'RENDER', 'RENDER_SERVICE_ID', 'HOME', 'USERPROFILE'];
+  const prior = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'taskgenie-kyc-home-'));
+  try {
+    for (const name of names) delete process.env[name];
+    Object.assign(process.env, { HOME: home, USERPROFILE: home, NODE_ENV: 'development' });
+    const fixture = Buffer.from('%PDF-1.4\nsynthetic only');
+    const reference = await storeDocument(owner, fixture, 'application/pdf');
+    assert.deepEqual(await readDocument(reference, owner), fixture);
+    assert.deepEqual(await fs.readdir(path.join(home, '.taskgenie', 'kyc-documents')), ['kyc']);
+    for (const override of [{ NODE_ENV: 'production' }, { NODE_ENV: 'test' }, { RENDER: 'true' }, { KYC_STORAGE_DRIVER: 'disabled' }]) {
+      const before = { ...process.env };
+      Object.assign(process.env, override);
+      await assert.rejects(storeDocument(owner, fixture, 'application/pdf'), { code: 'KYC_STORAGE_DISABLED' }, JSON.stringify(override));
+      for (const name of Object.keys(override)) if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name];
+    }
+  } finally {
+    for (const name of names) if (prior[name] === undefined) delete process.env[name]; else process.env[name] = prior[name];
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});

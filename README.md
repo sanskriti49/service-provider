@@ -107,7 +107,7 @@ flowchart TD
 
 ### 4. 🛡️ API Rate Limiting & Circuit Breakers (Chaos Resilience)
 
-- **Tiered Rate Limiting (`express-rate-limit` + `rate-limit-redis`):** Global limiter (300 req / 15 min), sensitive authentication limiter (15 req / 15 min on login, registration, password reset, and OTP verification), and booking limiter (25 req / 5 min).
+- **Tiered Rate Limiting (`express-rate-limit` + `rate-limit-redis`):** Global limiter (600 req / 15 min per signed-in person, 1500 per address for visitors), sensitive authentication limiter (15 req / 15 min on login, registration, password reset, and OTP verification), and booking limiter (25 req / 5 min).
 - **Opossum Circuit Breakers:** Wraps external third-party I/O (Razorpay payment order creation, Nodemailer SMTP delivery) with circuit breakers. When downstream services fail or time out, the circuit trips to `OPEN`, immediately failing fast without exhausting thread pools or hanging customer requests.
 
 ### 5. 📊 Database Connection Pooling Safeguards & SRE Observability

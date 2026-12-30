@@ -62,6 +62,8 @@ function serializeBooking(booking, actor) {
 	const safe = { ...booking };
 	delete safe.request_hash;
 	delete safe.hold_valid;
+	delete safe.otp_failed_attempts;
+	delete safe.otp_locked_until;
 	if (actor?.role !== "customer" || actor.id !== booking.user_id) {
 		delete safe.otp;
 		delete safe.completion_otp;
@@ -77,6 +79,8 @@ const lockSchedule = (client, provider, date) =>
 	);
 // NOW() is frozen at BEGIN; a transaction waiting for a lock may outlive a hold.
 const activeBookingPredicate = `(status IN ('booked','confirmed','in_progress') OR (status = 'pending' AND (payment_method = 'cod' OR (payment_method = 'online' AND hold_expires_at > clock_timestamp()))))`;
+// Still ahead of the customer, by the clock where the work happens (the server runs on UTC).
+const upcomingPredicate = `(b.status = 'in_progress' OR (b.status IN ('pending','booked','confirmed') AND b.date >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date))`;
 async function lockBooking(client, bookingId) {
 	const initial = await client.query(
 		"SELECT provider_id, TO_CHAR(date, 'YYYY-MM-DD') AS date FROM bookings WHERE booking_id=$1",
@@ -108,4 +112,5 @@ module.exports = {
 	lockSchedule,
 	lockBooking,
 	activeBookingPredicate,
+	upcomingPredicate,
 };

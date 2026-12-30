@@ -4,6 +4,11 @@
  * and pub/sub cross-replica cache invalidation.
  */
 
+// Room for a few thousand active people. Sign-outs live here too when Redis is away, and
+// those must never be pushed out: that would let a signed-out session back in.
+const MAX_ENTRIES = 3000;
+const KEEP = "token_revoked:";
+
 class DistributedCache {
 	constructor(defaultTtlMs = 180000) {
 		this.cache = new Map();
@@ -57,6 +62,20 @@ class DistributedCache {
 		return null;
 	}
 
+	// Drops what has expired, then the oldest tenth, so a full cache is swept rarely
+	// and not on every write.
+	_makeRoom() {
+		const now = Date.now();
+		for (const [key, item] of this.cache) if (now > item.expiry) this.cache.delete(key);
+		let excess = this.cache.size - Math.floor(MAX_ENTRIES * 0.9);
+		for (const key of this.cache.keys()) {
+			if (excess <= 0) break;
+			if (key.startsWith(KEEP)) continue;
+			this.cache.delete(key);
+			excess--;
+		}
+	}
+
 	get(key) {
 		const item = this.cache.get(key);
 		if (!item) return null;
@@ -77,12 +96,12 @@ class DistributedCache {
 		if (!redis) return null;
 
 		try {
-			const raw = await redis.get(`cache:${key}`);
-			if (!raw) return null;
+			// Both in one round trip.
+			const [[readError, raw], [, pttl]] = await redis.pipeline().get(`cache:${key}`).pttl(`cache:${key}`).exec();
+			if (readError || !raw) return null;
 			const value = JSON.parse(raw);
-			// Populate L1 cache with remaining TTL
-			const pttl = await redis.pttl(`cache:${key}`);
 			const ttlMs = pttl > 0 ? pttl : this.defaultTtlMs;
+			if (this.cache.size >= MAX_ENTRIES) this._makeRoom();
 			this.cache.set(key, { value, expiry: Date.now() + ttlMs });
 			return value;
 		} catch (_) {
@@ -90,13 +109,11 @@ class DistributedCache {
 		}
 	}
 
-	set(key, value, ttlMs = this.defaultTtlMs) {
-		if (this.cache.size >= 500) {
-			const firstKey = this.cache.keys().next().value;
-			this.cache.delete(firstKey);
-		}
+	/** `local`: keep it on this instance only, for values that are read with get(). */
+	set(key, value, ttlMs = this.defaultTtlMs, { local = false } = {}) {
+		if (this.cache.size >= MAX_ENTRIES && !this.cache.has(key)) this._makeRoom();
 
-		const redis = this._getRedis();
+		const redis = local ? null : this._getRedis();
 		this.cache.set(key, {
 			value,
 			expiry: Date.now() + ttlMs,
@@ -131,15 +148,8 @@ class DistributedCache {
 		if (redis) {
 			try {
 				redis.publish("taskgenie:cache:invalidate", JSON.stringify({ action: "delPattern", pattern })).catch(() => {});
-				// Scan and delete matching Redis keys
-				const stream = redis.scanStream({ match: `cache:*${pattern}*`, count: 100 });
-				stream.on("data", (keys) => {
-					if (keys.length) {
-						const pipeline = redis.pipeline();
-						keys.forEach((k) => pipeline.del(k));
-						pipeline.exec().catch(() => {});
-					}
-				});
+				// Values cached by pattern are always local, so there is nothing to look for in
+				// Redis itself. Walking every key there on each profile edit would slow everyone.
 			} catch (_) {}
 		}
 	}

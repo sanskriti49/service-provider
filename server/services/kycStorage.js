@@ -1,5 +1,6 @@
 // Dedicated private KYC storage. No public URL, Cloudinary or data-URI fallback.
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
@@ -31,6 +32,11 @@ function assertKey(key, userId) {
 }
 
 function createStorage(env = process.env) {
+  // Uploads work out of the box on a developer's machine. Any other environment must opt in,
+  // and naming a driver or directory always overrides this.
+  if (env.NODE_ENV === 'development' && !env.KYC_STORAGE_DRIVER && !env.KYC_PRIVATE_DIRECTORY) {
+    env = { ...env, KYC_STORAGE_DRIVER: 'local', KYC_PRIVATE_DIRECTORY: path.join(os.homedir(), '.taskgenie', 'kyc-documents') };
+  }
   const driver = env.KYC_STORAGE_DRIVER;
   // Render's filesystem is ephemeral, even if NODE_ENV is accidentally set to development.
   if (driver === 'local' && !env.RENDER && !env.RENDER_SERVICE_ID && ['development', 'test'].includes(env.NODE_ENV) && path.isAbsolute(env.KYC_PRIVATE_DIRECTORY || '')) {
@@ -48,7 +54,7 @@ function createStorage(env = process.env) {
       return path.join(actualRoot, ...key.split('/'));
     };
     return {
-      async put(key, buffer) { const file = await target(key); await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 }); await fs.writeFile(file, buffer, { mode: 0o600, flag: 'wx' }); },
+      async put(key, buffer) { await fs.mkdir(root, { recursive: true, mode: 0o700 }); const file = await target(key); await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 }); await fs.writeFile(file, buffer, { mode: 0o600, flag: 'wx' }); },
       async exists(key) { try { return (await fs.stat(await target(key))).isFile(); } catch (err) { if (err.code === 'ENOENT') return false; throw err; } },
       async read(key) { return fs.readFile(await target(key)); },
     };

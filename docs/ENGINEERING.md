@@ -124,16 +124,44 @@ not a durable browser outbox across page reload. No such promise is made.
 Multiple API replicas need a Socket.IO adapter for immediate cross-replica pushes;
 the persisted replay/focus refresh still recovers history. See [chat contract](../server/CHAT.md).
 
+## How to explain background booking work
+
+"Bookings stall when nobody presses a button, so a sweeper moves them on. It needs no
+leader: each instance claims rows with SKIP LOCKED, and a reminder's primary key makes a
+second send impossible. The claim, the state change and the outbox message share one
+transaction. The tests run two sweepers at once and check that everything happens once."
+
+## How to explain behaviour under load
+
+Every API instance shares about 20 database connections, so the design question is
+always "what can hold one, and for how long?"
+
+| When | What happens | Where |
+| --- | --- | --- |
+| A query or lock gets stuck | Limits travel with `BEGIN` (they also work through Neon's pooler); plain reads give up after 10 s | `config/db.js` |
+| One area is slow | Reads in search, reviews and admin may use only part of the pool; the rest queue, then get `503` with `Retry-After` | `middleware/bulkhead.js` |
+| Many people want one slot | They queue without holding a connection; the advisory lock and exclusion constraint decide | `utils/distributedLock.js` |
+| A popular city | Ranking reads a few columns per neighbourhood, shared for 30 s; details are read for one page only | `getProviders` |
+| Search with a day | Calendars load in growing groups, four queries per group, until the page is full | `loadCalendars` |
+| A cached page expires | One request rebuilds it, the others wait for that one | `utils/singleFlight.js` |
+| Maps are down | Pause after four failures. Slots that even a very slow drive would fit stay bookable; tighter ones return `503` | `bookingSchedule.js` |
+| Many people share one address | Signed-in people are counted individually; Razorpay's webhook is not limited | `middleware/rateLimiter.js` |
+| Redis is down | Chat still reaches people on the same instance; messages stay in the outbox | `utils/socket.js` |
+| A deploy | Work in progress finishes, chat connections move to another instance | `index.js` |
+
+`scaling.integration.test.js` and `scaling.test.js` cover these. They check behaviour, not
+speed: measured rates depend on the machine and say nothing about production capacity.
+
 ## Remaining boundaries
 
 - Real Razorpay test-mode callbacks/webhooks/refunds and EC2 operation require a
   separate deployment exercise. Fixture success is not payment certification.
-- Gateway order creation currently happens while the scheduling transaction is
-  held, with a timeout. A successful order followed by a DB failure can leave an
-  unused gateway order; it does not create a confirmed booking. API booking
-  creation itself has no client idempotency key across a lost HTTP response.
-- Booking notifications are best effort after commit; no transactional outbox
-  couples them to booking state. Redis-backed BullMQ retries can repeat delivery;
+- The gateway order is created before the scheduling transaction opens, so a slow
+  gateway holds no connection. A successful order followed by a DB failure can
+  leave an unused gateway order; it does not create a confirmed booking. A client
+  that sends an `Idempotency-Key` gets the same booking back after a lost response.
+- New-booking, status and reminder messages enter a transactional outbox with the
+  change they describe. Redis-backed BullMQ retries can repeat delivery;
   in-memory jobs disappear on restart. No separate durable application DLQ exists.
 - Local tests do not prove distributed deployment health or production capacity.
 - Existing historical constraints marked `NOT VALID` need an explicit data audit.

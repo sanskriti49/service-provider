@@ -116,7 +116,7 @@ function ReplacementOptions({ bookingId }) {
 			)}
 			{!error && !result?.options && <p role="status">Checking providers and travel availability…</p>}
 			{result?.payment_block && <p className="rounded-lg bg-lamp-tint p-3 text-lamp-ink">{result.payment_block}</p>}
-			{result?.options?.length === 0 && <p>No matching providers showed availability for this date. Try another date or keep the cancellation.</p>}
+			{result?.options?.length === 0 && <p>No matching providers showed availability for this date. Try another date.</p>}
 			{result?.options?.length > 0 && (
 				<div className="grid gap-3 sm:grid-cols-2">
 					{result.options.map((provider) => (
@@ -150,7 +150,7 @@ function ReplacementOptions({ bookingId }) {
 				</div>
 			)}
 			<p className="text-ink-2">
-				Your original booking is already cancelled. You can leave it cancelled without choosing a replacement.
+				Your original booking has already ended, so there is no need to choose a replacement if you no longer want one.
 				{original?.payment_method === "online" && " Track the original payment in Refunds below."}
 			</p>
 			<Link className="text-genie underline" to="/services">Browse services</Link>
@@ -191,8 +191,8 @@ export default function BookingReplacementRecovery({ selectedId }) {
 	if (!error && !bookingId && !items?.length) return null;
 
 	return (
-		<section className={`mb-5 ${panel}`} aria-label="Provider cancellations">
-			<h2 className="font-display text-2xl text-ink">Your provider cancelled</h2>
+		<section className={`mb-5 ${panel}`} aria-label="Find another provider">
+			<h2 className="font-display text-2xl text-ink">Find another provider</h2>
 			{error && <>
 				<p role="alert" className="text-sm text-rust">{error}</p>
 				<button type="button" className={button} onClick={() => { setError(""); setRefresh((value) => value + 1); }}>Try again</button>
@@ -201,7 +201,7 @@ export default function BookingReplacementRecovery({ selectedId }) {
 			{items?.map((item) => (
 				<article key={item.booking_id} className={panel}>
 					<p className="font-semibold text-ink">{item.service_name || "Service appointment"} · {dateLabel(item.date)}, {item.start_time} IST</p>
-					<p className="text-sm text-ink-2">{item.provider_name} cancelled. {item.cancellation_reason}</p>
+					<p className="text-sm text-ink-2">{item.provider_name} {item.unanswered ? "didn't reply in time, so the request ended." : <>cancelled. {item.cancellation_reason}</>}</p>
 					{item.price_paise != null && <p className="text-sm text-ink-2">Original price {money(item.price_paise)}</p>}
 					{bookingId === item.booking_id ? <ReplacementOptions bookingId={item.booking_id} /> : (
 						<Link className={`${button} inline-block`} to={`?tab=recovery&replacement=${item.booking_id}`}>

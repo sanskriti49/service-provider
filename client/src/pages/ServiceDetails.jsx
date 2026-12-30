@@ -12,6 +12,31 @@ import VerifiedBadge from "../ui/VerifiedBadge";
 import { Avatar, Button, EmptyState, ErrorState, Rating, Skeleton } from "../ui/kit";
 
 const DAY_MS = 86400000;
+const PAGE_SIZE = 24;
+
+async function fetchProviders(parameters, page, signal) {
+	const key = requestCacheKey("providers", { ...parameters, page });
+	const cached = apiCache.get(key);
+	if (cached) return cached;
+	const response = await fetch(`${API_URL}/api/providers/v1?${new URLSearchParams({ ...parameters, page, limit: PAGE_SIZE })}`, { signal });
+	if (!response.ok) {
+		const failure = await response.json().catch(() => ({}));
+		throw new Error(failure.error || "Couldn't load providers. Please try again.");
+	}
+	const list = await response.json();
+	if (!Array.isArray(list)) throw new Error("Couldn't load providers.");
+	const result = { list, total: Number(response.headers.get("X-Total-Count")) || list.length, hasMore: response.headers.get("X-Has-More") === "true" };
+	apiCache.set(key, result, 15000);
+	return result;
+}
+
+// Price steps come from real results, so every option can return something.
+function stepsFrom(providers) {
+	const prices = providers.map((p) => Number(p.price)).filter((n) => n > 0).sort((a, b) => a - b);
+	if (prices.length < 3) return [];
+	const step = prices[prices.length - 1] > 1000 ? 100 : 50;
+	return [...new Set([0.25, 0.5, 0.75].map((q) => Math.ceil(prices[Math.floor(q * (prices.length - 1))] / step) * step))];
+}
 const selectCls = "min-h-11 w-full rounded-xl border border-line-2 bg-sheet px-3 text-[15px] font-semibold text-ink disabled:cursor-not-allowed disabled:text-ink-3";
 
 const Filter = ({ label, children }) => (
@@ -23,6 +48,10 @@ const ServiceDetails = () => {
 
 	const [service, setService] = useState(null);
 	const [providers, setProviders] = useState([]);
+	const [results, setResults] = useState({ parameters: null, page: 1, total: 0, hasMore: false });
+	const [priceSteps, setPriceSteps] = useState([]);
+	const [loadingMore, setLoadingMore] = useState(false);
+	const [moreError, setMoreError] = useState(false);
 	const [serviceLoading, setServiceLoading] = useState(true);
 	const [providersLoading, setProvidersLoading] = useState(true);
 	const [error, setError] = useState(null);
@@ -159,26 +188,16 @@ const ServiceDetails = () => {
 					radius: String(radius),
 					...locationParams(userCoords),
 					...(day && userCoords ? { date: day } : {}),
+					...(minRating ? { min_rating: minRating } : {}),
+					...(maxPrice ? { max_price: maxPrice } : {}),
 				};
-				const key = requestCacheKey("providers", parameters);
-				let data = apiCache.get(key);
-				if (!data) {
-					const response = await fetch(
-						`${API_URL}/api/providers/v1?${new URLSearchParams(parameters)}`,
-						{ signal: request.signal },
-					);
-					if (!response.ok) {
-						const failure = await response.json().catch(() => ({}));
-						throw new Error(
-							failure.error || "Couldn't load providers. Please try again.",
-						);
-					}
-					data = await response.json();
-					if (!Array.isArray(data)) throw new Error("Couldn't load providers.");
-					if (request.current()) apiCache.set(key, data, 15000);
-				}
+				const { list, total, hasMore } = await fetchProviders(parameters, 1, request.signal);
 				if (request.current()) {
-					setProviders(data);
+					setProviders(list);
+					setResults({ parameters, page: 1, total, hasMore });
+					setMoreError(false);
+					// Steps from an already filtered list would only offer ever lower prices.
+					if (!maxPrice) setPriceSteps(stepsFrom(list));
 					setExpandedId(null);
 				}
 			} catch (err) {
@@ -192,22 +211,35 @@ const ServiceDetails = () => {
 		}
 		fetchServiceAndProviders();
 		return request.cancel;
-	}, [slug, userCoords, sortBy, radius, day, retry]);
+	}, [slug, userCoords, sortBy, radius, day, minRating, maxPrice, retry]);
+
+	const showMore = async () => {
+		const { parameters, page } = results;
+		setLoadingMore(true);
+		setMoreError(false);
+		try {
+			const { list, total, hasMore } = await fetchProviders(parameters, page + 1);
+			// Ignore an answer for filters that have changed since.
+			setResults((current) => (current.parameters === parameters ? { parameters, page: page + 1, total, hasMore } : current));
+			if (latest.current === parameters) setProviders((shownNow) => {
+				const seen = new Set(shownNow.map((p) => p.user_id));
+				return [...shownNow, ...list.filter((p) => !seen.has(p.user_id))];
+			});
+		} catch {
+			if (latest.current === parameters) setMoreError(true);
+		} finally {
+			setLoadingMore(false);
+		}
+	};
+	const latest = useRef(null);
+	useEffect(() => { latest.current = results.parameters; }, [results.parameters]);
 
 	const days = useMemo(() => Array.from({ length: 7 }, (_, i) => indiaDate(new Date(Date.now() + i * DAY_MS))), []);
 
-	// Price steps come from the providers on screen, so every option can return something.
-	const priceSteps = useMemo(() => {
-		const prices = providers.map((p) => Number(p.price)).filter((n) => n > 0).sort((a, b) => a - b);
-		if (prices.length < 3) return [];
-		const step = prices[prices.length - 1] > 1000 ? 100 : 50;
-		return [...new Set([0.25, 0.5, 0.75].map((q) => Math.ceil(prices[Math.floor(q * (prices.length - 1))] / step) * step))];
-	}, [providers]);
-	const shown = useMemo(
-		() => providers.filter((p) => (!minRating || Number(p.rating) >= Number(minRating)) && (!maxPrice || Number(p.price) <= Number(maxPrice))),
-		[providers, minRating, maxPrice],
-	);
-	const lowest = useMemo(() => (shown.length > 1 ? Math.min(...shown.map((p) => Number(p.price))) : null), [shown]);
+	// Only call a price the lowest when everyone has been loaded.
+	const lowest = useMemo(() => (providers.length > 1 && !results.hasMore ? Math.min(...providers.map((p) => Number(p.price))) : null), [providers, results.hasMore]);
+	// With a day chosen, the server stops looking once the page is full, so the count is "at least".
+	const count = `${results.total}${day && results.hasMore ? "+" : ""}`;
 	const filtered = Boolean(minRating || maxPrice || day);
 	const clearFilters = () => { setMinRating(""); setMaxPrice(""); setDay(""); };
 	const wider = radius < 100 ? 100 : Math.min(500, radius * 2);
@@ -290,7 +322,7 @@ const ServiceDetails = () => {
 
 			<div className="mt-8 flex min-h-11 items-center justify-between gap-4">
 				<h2 role="status" className="text-xl font-bold text-ink">
-					{providersLoading ? "Finding providers…" : error ? "Providers" : `${shown.length} ${shown.length === 1 ? "provider" : "providers"}${day ? ` free ${relativeDay(day).toLowerCase() === "today" || relativeDay(day) === "Tomorrow" ? relativeDay(day).toLowerCase() : `on ${relativeDay(day)}`}` : ""}`}
+					{providersLoading ? "Finding providers…" : error ? "Providers" : `${count} ${count === "1" ? "provider" : "providers"}${day ? ` free ${relativeDay(day).toLowerCase() === "today" || relativeDay(day) === "Tomorrow" ? relativeDay(day).toLowerCase() : `on ${relativeDay(day)}`}` : ""}`}
 				</h2>
 				{filtered && !providersLoading && <Button variant="quiet" size="sm" onClick={clearFilters}>Clear filters</Button>}
 			</div>
@@ -299,24 +331,30 @@ const ServiceDetails = () => {
 
 			{providersLoading ? (
 				<div className="mt-3 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-36" />)}</div>
-			) : !error && providers.length === 0 && !day ? (
+			) : !error && providers.length === 0 && !filtered ? (
 				<EmptyState scene="search" className="mt-3" title={userCoords ? `No providers found within ${radius} km` : "No providers offer this yet"}
 					action={userCoords && radius < 500 ? <Button onClick={() => setRadius(wider)}>Expand to {wider} km</Button> : <Button to="/services" variant="secondary">Browse other services</Button>}>
 					{userCoords ? "Try a wider area. Your other choices stay as they are." : "New providers join over time, so check back later."}
 				</EmptyState>
-			) : !error && shown.length === 0 ? (
+			) : !error && providers.length === 0 ? (
 				<EmptyState scene="search" className="mt-3" title="No one matches those filters" action={<Button onClick={clearFilters}>Clear filters</Button>}>
 					Try another day, a higher price or any rating.
 				</EmptyState>
 			) : (
 				<ul className="mt-3 space-y-3">
-					{shown.map((provider) => (
+					{providers.map((provider) => (
 						<ProviderCard key={provider.user_id} provider={provider} service={service} userCoords={userCoords} searchRadius={radius} preferredDay={day}
 							isLowest={Number(provider.price) === lowest}
 							isExpanded={expandedId === provider.user_id}
 							onToggleExpand={() => setExpandedId((current) => (current === provider.user_id ? null : provider.user_id))} />
 					))}
 				</ul>
+			)}
+			{!providersLoading && !error && results.hasMore && providers.length > 0 && (
+				<div className="mt-6 text-center">
+					{moreError && <p role="alert" className="mb-2 text-ink-2">We couldn't load more. Please try again.</p>}
+					<Button variant="secondary" onClick={showMore} disabled={loadingMore}>{loadingMore ? "Loading…" : "Show more providers"}</Button>
+				</div>
 			)}
 		</div>
 	);

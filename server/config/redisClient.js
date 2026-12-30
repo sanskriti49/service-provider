@@ -51,7 +51,15 @@ function getRedisConfig() {
 function getRedisClient() {
 	if (redisClient) return redisClient;
 
+	// This client serves live requests (cache, locks, rate limits), which all have a
+	// fallback. Fail its commands quickly instead of queueing them until Redis returns.
+	// BullMQ's long-lived worker connections use createRedisClient instead.
 	const args = getRedisConfig();
+	Object.assign(args[args.length - 1], {
+		maxRetriesPerRequest: 1,
+		enableOfflineQueue: false,
+		commandTimeout: 2000,
+	});
 	redisClient = new Redis(...args);
 
 	redisClient.on("ready", () => {
@@ -60,10 +68,6 @@ function getRedisClient() {
 		if (!isTestEnvironment()) {
 			console.log("⚡ [Redis] Connected and ready.");
 		}
-	});
-
-	redisClient.on("connect", () => {
-		isReady = true;
 	});
 
 	redisClient.on("error", (err) => {

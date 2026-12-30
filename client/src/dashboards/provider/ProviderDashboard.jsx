@@ -124,7 +124,7 @@ function GetStarted({ user }) {
 function AccountNotice({ user, onOpenKyc }) {
 	if (!user || user.is_verified) return null;
 	const rejected = user.kyc_status === "rejected" || user.provider_status === "rejected";
-	const waiting = !rejected && (user.provider_status === "pending" || user.kyc_status === "pending");
+	const waiting = !rejected && (user.kyc_status === "pending" || (user.provider_status === "pending" && user.kyc_status !== "not_submitted"));
 	const copy = rejected
 		? { tone: "border-rust/40 bg-rust-tint", icon: ShieldAlert, title: "Your ID needs another look", text: user.rejection_reason || "We couldn't verify the document. A clear, well-lit photo usually fixes it.", cta: "Send it again" }
 		: waiting

@@ -38,6 +38,7 @@ function fixture(rows, supported = false, schemaError = false) {
       set: () => {}
     },
     "../services/bookingSchedule": {
+      loadCalendars: async () => new Map(),
       getAvailability: async (_, booking) => [{
         free_slots: booking.provider_id === 'unavailable' ? [] : [{
           start: '10:00'
@@ -121,7 +122,7 @@ test("radius and service/price/rating filters stay in the sole SQL query", async
   assert.match(q.sql, /ps.price<=/);
   assert.ok(q.params.includes('missing'));
   assert.ok(q.params.includes(0));
-  assert.ok(q.params.includes(100000.01));
+  assert.ok(q.params.includes(104000)); // 100 km plus the margin for a shared neighbourhood
   assert.doesNotMatch(q.sql, /LIMIT/);
 });
 test("invalid, partial coordinates, malformed dates and unsupported parameters return 400", async () => {
@@ -188,7 +189,7 @@ test("partial spatial migrations gracefully use the same strict fallback", async
     lng: 0
   });
   assert.deepEqual(res.data.map(p => p.user_id), ['near']);
-  assert.equal(f.queries.length, 3);
+  assert.equal(f.queries.filter(q => q.sql.includes("DISTINCT ON")).length, 2); // the spatial attempt, then the fallback
 });
 test("dated discovery checks actual schedule availability", async () => {
   for (const extra of [{}, {

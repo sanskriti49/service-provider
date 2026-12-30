@@ -214,7 +214,7 @@ function authFixture(initialUser) {
 		"../config/db": dbMock,
 		"../utils/cache": { del: () => {} },
 		"../middleware/verifyToken": (req, res, next) => next(),
-		"../middleware/rateLimiter": { authLimiter: (req, res, next) => next() },
+		"../middleware/rateLimiter": { authLimiter: (req, res, next) => next(), addressLimiter: (req, res, next) => next() },
 	};
 	instance.require = (id) => (Object.hasOwn(stubs, id) ? stubs[id] : original(id));
 	instance._compile(fs.readFileSync(filename, "utf8"), filename);
@@ -298,7 +298,7 @@ function discoveryFixture(candidates = [], scheduleMock = null) {
 	const dbMock = {
 		query: async (sql, params = []) => {
 			queries.push({ sql, params });
-			if (sql.includes("FROM providers p")) {
+			if (sql.includes("FROM providers p") || sql.includes("AS offer_id,u.name")) {
 				return { rows: candidates };
 			}
 			return { rows: [] };
@@ -323,6 +323,7 @@ function discoveryFixture(candidates = [], scheduleMock = null) {
 
 test("providerController: getProviders paginates results and provides standard pagination headers", async () => {
 	const candidates = Array.from({ length: 15 }, (_, i) => ({
+		offer_id: i + 1,
 		user_id: `prov-${i + 1}`,
 		lat: 0,
 		lng: 0,
@@ -360,6 +361,7 @@ test("providerController: getProviders paginates results and provides standard p
 test("providerController: dated discovery with pagination stops schedule checking once page target is fulfilled", async () => {
 	let scheduleCheckCount = 0;
 	const scheduleMock = {
+		loadCalendars: async () => new Map(),
 		getAvailability: async () => {
 			scheduleCheckCount++;
 			return [{ free_slots: ["10:00"] }];
@@ -372,6 +374,7 @@ test("providerController: dated discovery with pagination stops schedule checkin
 
 	// 12 candidates in database
 	const candidates = Array.from({ length: 12 }, (_, i) => ({
+		offer_id: i + 1,
 		user_id: `prov-${i + 1}`,
 		lat: 0,
 		lng: 0,

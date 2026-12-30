@@ -1,6 +1,7 @@
 import { Copy, KeyRound, Mail, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import ChatButton from "../../chat/ChatButton";
+import BookingTimeline from "../../ui/BookingTimeline";
 import Sheet from "../../ui/Sheet";
 import { Avatar, BookingTrack, Button, Slip, StatusPill } from "../../ui/kit";
 import { bookingStart, formatDay, formatINR, formatTime, shortRef } from "../../utils/format";
@@ -48,6 +49,8 @@ export default function BookingDetailsSheet({ booking, onClose, onAccept, onDecl
 				</div>
 				{booking.address && <a href={mapLink(booking.address)} target="_blank" rel="noreferrer" className="mt-4 flex gap-2 border-t border-line pt-4 text-[15px] text-ink-2 hover:text-genie"><MapPin size={16} aria-hidden="true" className="mt-1 shrink-0" /><span>{booking.address}<span className="block font-semibold text-genie">Open in Maps</span></span></a>}
 			</div>
+
+			<BookingTimeline booking={booking} />
 
 			{confirmed && (canCancel
 				? <Button variant="danger" className="w-full" disabled={busy} onClick={() => onDecline(booking)}>Cancel confirmed booking</Button>

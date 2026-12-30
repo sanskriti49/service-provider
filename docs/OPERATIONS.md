@@ -59,6 +59,19 @@ npm run migrate:integrity --prefix server
 npm run migrate:chat --prefix server
 ```
 
+Then apply everything newer than that baseline:
+
+```powershell
+npm run migrate:status --prefix server
+npm run migrate:pending --prefix server
+```
+
+`migrate:status` only reads. `migrate:pending` applies the missing files listed in
+`server/migrations/pending.js` in one transaction, records each in `schema_migrations`
+with a checksum, and takes an advisory lock so two deploys can't run it at once. A file
+edited after it was applied is refused: add a new one instead. The current files are
+additive, so the previous API version keeps working after them. Migrate first, then deploy.
+
 Fresh DB uses `npm run migrate --prefix server` and `npm run migrate:chat --prefix
 server`. The integrity migration requires `btree_gist`; do not delete conflicting
 legacy records to force it through. Resolve overlaps/duplicate payment IDs with
@@ -106,6 +119,9 @@ also update the container health check. Never put payment secrets in Vite's publ
   outbox; `waiting-for-redis` means delivery is paused while intent stays durable.
   An unavailable outbox (including a missing migration) returns 503 and reports
   `outbox-unavailable` separately from database connectivity.
+- `checks.schema`: `behind` lists migrations the code needs and the database lacks.
+  With `NODE_ENV=production` this returns 503, so a rolling deploy keeps the old
+  version serving. Elsewhere it returns 200 and `npm run dev` prints the command to run.
 - `eventQueue.engine=bullmq`: Redis-backed mode is configured; this is not an
   end-to-end delivery check. Counts and `oldestPendingSeconds` come from the shared
   outbox, not a complete Redis backlog or payment-worker health check.
@@ -117,6 +133,37 @@ Inspect logs with `docker logs --since 15m taskgenie-api`. Watch 5xx/conflict
 rates, DB pool waits, reconciliation failures and queue retries. Payment provider
 error messages may include external identifiers; restrict log access and retention.
 Do not interpret a green liveness probe as proof that payment reconciliation works.
+
+## Limits you can tune
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DB_POOL_MAX` | 20 | Connections per instance. Instances x this must stay under the database's limit |
+| `DB_QUERY_TIMEOUT_MS` | 10000 | Longest single read outside a transaction |
+| `DB_STATEMENT_TIMEOUT_MS`, `DB_LOCK_TIMEOUT_MS`, `DB_IDLE_TRANSACTION_TIMEOUT_MS` | 15000, 8000, 30000 | The same inside a transaction. Migrations lift them |
+| `RATE_LIMIT_USER`, `RATE_LIMIT_ADDRESS` | 600, 1500 | Requests per 15 minutes per signed-in person, and per address for visitors |
+| `TRUST_PROXY_HOPS` | 1 | Proxies in front of the API. If rate limits hit unrelated visitors together, this is too low |
+| `EVENT_QUEUE_CONCURRENCY` | 10 | Messages one instance delivers at once |
+| `OSRM_URL` | public demo server | Travel times. The public server allows only light use; run your own before real traffic |
+
+Delivered messages are removed from `notification_outbox` after 14 days; failed ones stay.
+
+## Background booking work
+
+Every API instance runs `services/bookingAutomation.js` once a minute. It lapses
+unanswered cash requests, sends reminders a day and two hours before a job, and releases
+escrow for customer no-shows. Rows are claimed with `FOR UPDATE SKIP LOCKED` and messages
+enter the outbox in the same transaction, so instances can overlap and a crash neither
+loses nor repeats a message. It waits while the schema is behind. Set
+`BOOKING_AUTOMATION_ENABLED=false` to stop it. Watch for `booking_automation_finished`
+and `booking_automation_failed`; a step that failed reports `-1`.
+
+`GET /api/bookings/recovery/health` lists `unfinished_paid_bookings`: paid jobs still open
+two days after they should have ended. Their money stays in escrow until an administrator
+settles them, because the system can't know whether the work was done.
+
+If Redis stops answering, rate limiting falls back to per-instance counters within 750 ms
+and tries Redis again every five seconds. Requests are not held up.
 
 ## Payment/refund incident procedure
 

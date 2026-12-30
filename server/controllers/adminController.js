@@ -2,7 +2,9 @@ const db = require("../config/db");
 const { ensureSupportTable } = require("../routes/supportRoutes");
 const { ensureChatReportsTable } = require("../utils/chatService");
 const cache = require("../utils/cache");
+const { singleFlight } = require("../utils/singleFlight");
 const kycStorage = require("../services/kycStorage");
+const { kycStatusSql } = require("../utils/kycStatus");
 const financialLedger = require("../services/financialLedger");
 
 function formatHourLabel(hour) {
@@ -12,197 +14,197 @@ function formatHourLabel(hour) {
 	return h > 12 ? `${h - 12} PM` : `${h} AM`;
 }
 
-async function getOverviewStats(req, res, next) {
+// These figures read every booking, so all admins share one copy for half a minute.
+async function getOverviewStats(_req, res, next) {
 	try {
-		let commissionPct = 15;
-		try {
-			const settingsRes = await db.query(
-				"SELECT value FROM platform_settings WHERE key = 'commission_rate'",
-			);
-			if (settingsRes.rows.length > 0 && settingsRes.rows[0].value?.percentage) {
-				commissionPct = parseFloat(settingsRes.rows[0].value.percentage);
-			}
-		} catch (settingsErr) {
-			console.warn("Could not load commission settings, using default 15%:", settingsErr.message);
-		}
-
-		const revQuery = `
-			SELECT 
-				COALESCE(SUM(CASE WHEN status = 'completed' THEN price ELSE 0 END), 0) AS total_gmv,
-				COUNT(CASE WHEN status = 'completed' THEN 1 END) AS completed_count,
-				COUNT(CASE WHEN status IN ('booked', 'in_progress') THEN 1 END) AS active_count,
-				COUNT(CASE WHEN status = 'cancelled' THEN 1 END) AS cancelled_count,
-				COUNT(CASE WHEN status = 'no_show' THEN 1 END) AS no_show_count,
-				COUNT(*) AS total_bookings
-			FROM bookings
-		`;
-		const revRes = await db.query(revQuery);
-		const revStats = revRes.rows[0] || {};
-		const totalGmv = parseFloat(revStats.total_gmv || 0);
-		const platformCommission = Math.round(totalGmv * (commissionPct / 100));
-
-		const userQuery = `
-			SELECT 
-				COUNT(CASE WHEN role = 'customer' THEN 1 END) AS customer_count,
-				COUNT(CASE WHEN role = 'provider' THEN 1 END) AS total_provider_count
-			FROM users
-		`;
-		const userRes = await db.query(userQuery);
-		const userStats = userRes.rows[0] || {};
-
-		const provStatusQuery = `
-			SELECT 
-				COUNT(CASE WHEN COALESCE(status, 'approved') = 'approved' THEN 1 END) AS approved_count,
-				COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending_count,
-				COUNT(CASE WHEN status = 'rejected' THEN 1 END) AS rejected_count,
-				COUNT(CASE WHEN status = 'suspended' THEN 1 END) AS suspended_count
-			FROM providers
-		`;
-		let provStatusStats = { approved_count: 0, pending_count: 0, rejected_count: 0, suspended_count: 0 };
-		try {
-			const provStatusRes = await db.query(provStatusQuery);
-			if (provStatusRes.rows.length > 0) {
-				provStatusStats = provStatusRes.rows[0];
-			}
-		} catch {
-			// Fallback if status column not yet queried
-			provStatusStats.approved_count = userStats.total_provider_count;
-		}
-
-		const peakHoursQuery = `
-			SELECT 
-				EXTRACT(HOUR FROM start_time::time) AS hour_val,
-				COUNT(*) AS count
-			FROM bookings
-			WHERE start_time IS NOT NULL
-			GROUP BY hour_val
-			ORDER BY hour_val ASC
-		`;
-		let peakHoursData = [];
-		try {
-			const peakRes = await db.query(peakHoursQuery);
-			const hourCounts = {};
-			peakRes.rows.forEach((r) => {
-				const h = Math.floor(r.hour_val);
-				hourCounts[h] = parseInt(r.count, 10) || 0;
-			});
-
-			for (let h = 7; h <= 22; h++) {
-				peakHoursData.push({
-					hour: h,
-					label: formatHourLabel(h),
-					bookings: hourCounts[h] || 0,
-				});
-			}
-		} catch (peakErr) {
-			console.warn("Peak hours aggregation fallback:", peakErr.message);
-			peakHoursData = [
-				{ hour: 9, label: "9 AM", bookings: 12 },
-				{ hour: 11, label: "11 AM", bookings: 24 },
-				{ hour: 14, label: "2 PM", bookings: 18 },
-				{ hour: 17, label: "5 PM", bookings: 31 },
-				{ hour: 19, label: "7 PM", bookings: 20 },
-			];
-		}
-
-		const locationQuery = `
-			SELECT 
-				COALESCE(u.location, 'Unspecified') AS city,
-				COUNT(b.booking_id) AS bookings,
-				COALESCE(SUM(b.price), 0) AS revenue
-			FROM bookings b
-			JOIN users u ON b.user_id = u.id
-			GROUP BY city
-			ORDER BY bookings DESC
-			LIMIT 6
-		`;
-		let topLocations = [];
-		try {
-			const locRes = await db.query(locationQuery);
-			topLocations = locRes.rows.map((r) => ({
-				city: r.city,
-				bookings: parseInt(r.bookings, 10) || 0,
-				revenue: parseFloat(r.revenue || 0),
-			}));
-		} catch (locErr) {
-			console.warn("Location breakdown fallback:", locErr.message);
-			topLocations = [
-				{ city: "Mumbai, Maharashtra", bookings: 45, revenue: 32000 },
-				{ city: "Delhi, NCR", bookings: 38, revenue: 27500 },
-				{ city: "Bangalore, Karnataka", bookings: 29, revenue: 21000 },
-			];
-		}
-
-		const statusDistribution = {
-			completed: parseInt(revStats.completed_count, 10) || 0,
-			active: parseInt(revStats.active_count, 10) || 0,
-			cancelled: parseInt(revStats.cancelled_count, 10) || 0,
-			no_show: parseInt(revStats.no_show_count, 10) || 0,
-		};
-
-		let activeDisputesCount = 0;
-		try {
-			const dispCountRes = await db.query(
-				"SELECT COUNT(*) AS count FROM disputes WHERE status IN ('opened', 'reviewing')",
-			);
-			activeDisputesCount = parseInt(dispCountRes.rows[0].count, 10) || 0;
-		} catch {
-			activeDisputesCount = 0;
-		}
-
-		let openSupportTicketsCount = 0;
-		try {
-			await ensureSupportTable();
-			const stRes = await db.query(
-				"SELECT COUNT(*) AS count FROM support_tickets WHERE status IN ('open', 'in_progress')"
-			);
-			openSupportTicketsCount = parseInt(stRes.rows[0].count, 10) || 0;
-		} catch {
-			openSupportTicketsCount = 0;
-		}
-
-		let pendingChatReportsCount = 0;
-		try {
-			await ensureChatReportsTable(db);
-			const crRes = await db.query(
-				"SELECT COUNT(*) AS count FROM chat_reports WHERE status IN ('pending', 'investigating')"
-			);
-			pendingChatReportsCount = parseInt(crRes.rows[0].count, 10) || 0;
-		} catch {
-			pendingChatReportsCount = 0;
-		}
-
-		res.json({
-			success: true,
-			overview: {
-				total_gmv: totalGmv,
-				platform_commission: platformCommission,
-				commission_percentage: commissionPct,
-				total_bookings: parseInt(revStats.total_bookings, 10) || 0,
-				active_bookings: parseInt(revStats.active_count, 10) || 0,
-				completed_bookings: parseInt(revStats.completed_count, 10) || 0,
-				cancelled_bookings: parseInt(revStats.cancelled_count, 10) || 0,
-				total_customers: parseInt(userStats.customer_count, 10) || 0,
-				total_providers: parseInt(userStats.total_provider_count, 10) || 0,
-				approved_providers: parseInt(provStatusStats.approved_count, 10) || 0,
-				pending_approvals: parseInt(provStatusStats.pending_count, 10) || 0,
-				active_disputes: activeDisputesCount,
-				open_support_tickets: openSupportTicketsCount,
-				pending_chat_reports: pendingChatReportsCount,
-			},
-			status_distribution: statusDistribution,
-			peak_hours: peakHoursData,
-			top_locations: topLocations,
-		});
+		const cached = cache.get?.("admin_overview");
+		if (cached) return res.json(cached);
+		const overview = await singleFlight("admin_overview", computeOverview);
+		cache.set?.("admin_overview", overview, 30000, { local: true });
+		return res.json(overview);
 	} catch (err) {
 		next(err);
 	}
 }
 
+async function computeOverview() {
+	let commissionPct = 15;
+	try {
+		const settingsRes = await db.query(
+			"SELECT value FROM platform_settings WHERE key = 'commission_rate'",
+		);
+		if (settingsRes.rows.length > 0 && settingsRes.rows[0].value?.percentage) {
+			commissionPct = parseFloat(settingsRes.rows[0].value.percentage);
+		}
+	} catch (settingsErr) {
+		console.warn("Could not load commission settings, using default 15%:", settingsErr.message);
+	}
+
+	const revQuery = `
+		SELECT 
+			COALESCE(SUM(CASE WHEN status = 'completed' THEN price ELSE 0 END), 0) AS total_gmv,
+			COUNT(CASE WHEN status = 'completed' THEN 1 END) AS completed_count,
+			COUNT(CASE WHEN status IN ('booked', 'in_progress') THEN 1 END) AS active_count,
+			COUNT(CASE WHEN status = 'cancelled' THEN 1 END) AS cancelled_count,
+			COUNT(CASE WHEN status = 'no_show' THEN 1 END) AS no_show_count,
+			COUNT(*) AS total_bookings
+		FROM bookings
+	`;
+	const revRes = await db.query(revQuery);
+	const revStats = revRes.rows[0] || {};
+	const totalGmv = parseFloat(revStats.total_gmv || 0);
+	const platformCommission = Math.round(totalGmv * (commissionPct / 100));
+
+	const userQuery = `
+		SELECT 
+			COUNT(CASE WHEN role = 'customer' THEN 1 END) AS customer_count,
+			COUNT(CASE WHEN role = 'provider' THEN 1 END) AS total_provider_count
+		FROM users
+	`;
+	const userRes = await db.query(userQuery);
+	const userStats = userRes.rows[0] || {};
+
+	const provStatusQuery = `
+		SELECT 
+			COUNT(CASE WHEN COALESCE(status, 'approved') = 'approved' THEN 1 END) AS approved_count,
+			COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending_count,
+			COUNT(CASE WHEN status = 'rejected' THEN 1 END) AS rejected_count,
+			COUNT(CASE WHEN status = 'suspended' THEN 1 END) AS suspended_count
+		FROM providers
+	`;
+	let provStatusStats = { approved_count: 0, pending_count: 0, rejected_count: 0, suspended_count: 0 };
+	try {
+		const provStatusRes = await db.query(provStatusQuery);
+		if (provStatusRes.rows.length > 0) {
+			provStatusStats = provStatusRes.rows[0];
+		}
+	} catch {
+		// Fallback if status column not yet queried
+		provStatusStats.approved_count = userStats.total_provider_count;
+	}
+
+	const peakHoursQuery = `
+		SELECT 
+			EXTRACT(HOUR FROM start_time::time) AS hour_val,
+			COUNT(*) AS count
+		FROM bookings
+		WHERE start_time IS NOT NULL
+		GROUP BY hour_val
+		ORDER BY hour_val ASC
+	`;
+	let peakHoursData = [];
+	try {
+		const peakRes = await db.query(peakHoursQuery);
+		const hourCounts = {};
+		peakRes.rows.forEach((r) => {
+			const h = Math.floor(r.hour_val);
+			hourCounts[h] = parseInt(r.count, 10) || 0;
+		});
+
+		for (let h = 7; h <= 22; h++) {
+			peakHoursData.push({
+				hour: h,
+				label: formatHourLabel(h),
+				bookings: hourCounts[h] || 0,
+			});
+		}
+	} catch (peakErr) {
+		console.warn("Peak hours unavailable:", peakErr.message);
+		peakHoursData = []; // never invented figures: people make decisions on this page
+	}
+
+	const locationQuery = `
+		SELECT 
+			COALESCE(u.location, 'Unspecified') AS city,
+			COUNT(b.booking_id) AS bookings,
+			COALESCE(SUM(b.price), 0) AS revenue
+		FROM bookings b
+		JOIN users u ON b.user_id = u.id
+		GROUP BY city
+		ORDER BY bookings DESC
+		LIMIT 6
+	`;
+	let topLocations = [];
+	try {
+		const locRes = await db.query(locationQuery);
+		topLocations = locRes.rows.map((r) => ({
+			city: r.city,
+			bookings: parseInt(r.bookings, 10) || 0,
+			revenue: parseFloat(r.revenue || 0),
+		}));
+	} catch (locErr) {
+		console.warn("Location breakdown unavailable:", locErr.message);
+	}
+
+	const statusDistribution = {
+		completed: parseInt(revStats.completed_count, 10) || 0,
+		active: parseInt(revStats.active_count, 10) || 0,
+		cancelled: parseInt(revStats.cancelled_count, 10) || 0,
+		no_show: parseInt(revStats.no_show_count, 10) || 0,
+	};
+
+	let activeDisputesCount = 0;
+	try {
+		const dispCountRes = await db.query(
+			"SELECT COUNT(*) AS count FROM disputes WHERE status IN ('opened', 'reviewing')",
+		);
+		activeDisputesCount = parseInt(dispCountRes.rows[0].count, 10) || 0;
+	} catch {
+		activeDisputesCount = 0;
+	}
+
+	let openSupportTicketsCount = 0;
+	try {
+		await ensureSupportTable();
+		const stRes = await db.query(
+			"SELECT COUNT(*) AS count FROM support_tickets WHERE status IN ('open', 'in_progress')"
+		);
+		openSupportTicketsCount = parseInt(stRes.rows[0].count, 10) || 0;
+	} catch {
+		openSupportTicketsCount = 0;
+	}
+
+	let pendingChatReportsCount = 0;
+	try {
+		await ensureChatReportsTable(db);
+		const crRes = await db.query(
+			"SELECT COUNT(*) AS count FROM chat_reports WHERE status IN ('pending', 'investigating')"
+		);
+		pendingChatReportsCount = parseInt(crRes.rows[0].count, 10) || 0;
+	} catch {
+		pendingChatReportsCount = 0;
+	}
+
+	return {
+		success: true,
+		overview: {
+			total_gmv: totalGmv,
+			platform_commission: platformCommission,
+			commission_percentage: commissionPct,
+			total_bookings: parseInt(revStats.total_bookings, 10) || 0,
+			active_bookings: parseInt(revStats.active_count, 10) || 0,
+			completed_bookings: parseInt(revStats.completed_count, 10) || 0,
+			cancelled_bookings: parseInt(revStats.cancelled_count, 10) || 0,
+			total_customers: parseInt(userStats.customer_count, 10) || 0,
+			total_providers: parseInt(userStats.total_provider_count, 10) || 0,
+			approved_providers: parseInt(provStatusStats.approved_count, 10) || 0,
+			pending_approvals: parseInt(provStatusStats.pending_count, 10) || 0,
+			active_disputes: activeDisputesCount,
+			open_support_tickets: openSupportTicketsCount,
+			pending_chat_reports: pendingChatReportsCount,
+		},
+		status_distribution: statusDistribution,
+		peak_hours: peakHoursData,
+		top_locations: topLocations,
+	};
+}
+
 async function getProviders(req, res, next) {
 	try {
-		const { status = "all", search = "", page = 1, limit = 15 } = req.query;
-		const offset = (Math.max(1, parseInt(page, 10)) - 1) * parseInt(limit, 10);
+		const { status = "all", search = "" } = req.query;
+		const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+		const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 15));
+		const offset = (page - 1) * limit;
 
 		const whereClauses = ["u.role = 'provider'"];
 		const params = [];
@@ -255,7 +257,7 @@ async function getProviders(req, res, next) {
 				p.kyc_doc_number,
 				p.kyc_doc_front,
 				p.kyc_doc_back,
-				COALESCE(p.kyc_status, 'pending') AS kyc_status,
+				${kycStatusSql} AS kyc_status,
 				COALESCE(p.is_verified, false) AS is_verified,
 				p.verification_badge,
 				p.verified_at,
@@ -331,8 +333,9 @@ async function updateProviderStatus(req, res, next) {
 			 SET status = $1::varchar,
 			     rejection_reason = $2,
 			     approved_at = (CASE WHEN $1::text = 'approved' THEN now() ELSE approved_at END),
-			     is_verified = (CASE WHEN $1::text IN ('rejected', 'suspended') THEN FALSE ELSE is_verified END),
-			     verification_badge = (CASE WHEN $1::text IN ('rejected', 'suspended') THEN NULL ELSE verification_badge END)
+			     -- Reinstating a provider brings back a check they had already passed.
+			     is_verified = (CASE WHEN $1::text IN ('rejected', 'suspended') THEN FALSE WHEN $1::text = 'approved' AND kyc_status IN ('verified', 'approved') THEN TRUE ELSE is_verified END),
+			     verification_badge = (CASE WHEN $1::text IN ('rejected', 'suspended') THEN NULL WHEN $1::text = 'approved' AND kyc_status IN ('verified', 'approved') THEN COALESCE(verification_badge, 'verified_pro') ELSE verification_badge END)
 			 WHERE user_id = $3`,
 			[status, rejection_reason, user.id],
 		);
@@ -382,13 +385,13 @@ async function updateProviderStatus(req, res, next) {
 async function updateProviderKyc(req, res, next) {
 	try {
 		const providerId = req.params.id;
-		const { kyc_status, rejection_reason = null, kyc_version } = req.body;
+		const { kyc_status, rejection_reason = null, kyc_version, revoke = false } = req.body;
 
 		const validKycStatuses = ["verified", "rejected"];
 		if (!validKycStatuses.includes(kyc_status)) {
 			return res.status(400).json({ error: `Invalid kyc_status. Allowed: ${validKycStatuses.join(", ")}` });
 		}
-		if (!Number.isInteger(kyc_version) || kyc_version < 1) return res.status(400).json({ error: "A submitted document version is required" });
+		if (!Number.isInteger(kyc_version) || kyc_version < 0) return res.status(400).json({ error: "A submitted document version is required" });
 		if (kyc_status === "rejected" && (typeof rejection_reason !== "string" || !rejection_reason.trim() || rejection_reason.length > 1000)) return res.status(400).json({ error: "Provide a rejection reason (up to 1000 characters)" });
 
 		const userRes = await db.query(
@@ -399,13 +402,25 @@ async function updateProviderKyc(req, res, next) {
 			return res.status(404).json({ error: "Provider not found" });
 		}
 		const user = userRes.rows[0];
-		const current = await db.query("SELECT kyc_doc_front, kyc_doc_back, kyc_version, kyc_status FROM providers WHERE user_id=$1", [user.id]);
-		if (!current.rows.length || current.rows[0].kyc_version !== kyc_version || current.rows[0].kyc_status !== 'pending') return res.status(409).json({ error: "The submission changed. Refresh before reviewing." });
-		try {
-			if (!(await kycStorage.documentExists(current.rows[0].kyc_doc_front, user.id)) || (current.rows[0].kyc_doc_back && !(await kycStorage.documentExists(current.rows[0].kyc_doc_back, user.id)))) return res.status(409).json({ error: "The submitted documents are unavailable. Ask the provider to resubmit." });
-		} catch { return res.status(503).json({ error: "Private document storage is unavailable. Please try again later." }); }
-
+		const { rows: [current] } = await db.query("SELECT kyc_doc_front, kyc_doc_back, kyc_version, kyc_status, is_verified FROM providers WHERE user_id=$1", [user.id]);
 		const isVerified = kyc_status === "verified";
+		// Asked for by name, so rejecting from an out-of-date page can't undo a colleague's approval.
+		const revoking = revoke === true && !isVerified && Boolean(current?.is_verified) && current.kyc_status !== "pending";
+		if (!current || current.kyc_version !== kyc_version || (current.kyc_status !== "pending" && !revoking) || (revoke === true && !revoking)) return res.status(409).json({ error: "The submission changed. Refresh before reviewing." });
+		if (!revoking && !current.kyc_doc_front) return res.status(409).json({ error: "This provider hasn't sent any documents yet." });
+		// Only approval depends on the files. A rejection must still work when they are gone,
+		// because that is how the provider gets to send them again.
+		if (isVerified) {
+			try {
+				for (const key of [current.kyc_doc_front, current.kyc_doc_back].filter(Boolean)) {
+					if (!(await kycStorage.documentExists(key, user.id))) return res.status(409).json({ error: "The submitted documents are unavailable. Reject them so the provider can send new ones." });
+				}
+			} catch (error) {
+				if (error.message === "Invalid document reference") return res.status(409).json({ error: "These documents are in an old format. Reject them so the provider can send new ones." });
+				return res.status(503).json({ error: "Private document storage is unavailable. Please try again later." });
+			}
+		}
+
 		const badge = isVerified ? "verified_pro" : null;
 
 		const client = await db.connect();
@@ -419,12 +434,14 @@ async function updateProviderKyc(req, res, next) {
 			     verification_badge = $3,
 			     verified_at = (CASE WHEN $2::boolean THEN now() ELSE NULL END),
 			     kyc_rejection_reason = (CASE WHEN $1::text = 'rejected' THEN $4 ELSE NULL END),
-			     kyc_reviewed_by = $7, kyc_reviewed_at = now()
-			 WHERE user_id = $5 AND kyc_version = $6 AND kyc_status = 'pending' RETURNING user_id`,
-			[kyc_status, isVerified, badge, rejection_reason, user.id, kyc_version, req.user.id],
+			     kyc_reviewed_by = $7, kyc_reviewed_at = now(),
+			     -- The history keeps one decision per version, so taking a mark away starts a new one.
+			     kyc_version = kyc_version + $9::int
+			 WHERE user_id = $5 AND kyc_version = $6 AND kyc_status = $8 RETURNING kyc_version`,
+			[kyc_status, isVerified, badge, isVerified ? null : rejection_reason.trim(), user.id, kyc_version, req.user.id, current.kyc_status, revoking ? 1 : 0],
 			);
 			if (!review.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({ error: "The submission changed. Refresh before reviewing." }); }
-			await client.query('INSERT INTO kyc_review_events(provider_id, submission_version, reviewer_id, decision, reason) VALUES ($1,$2,$3,$4,$5)', [user.id, kyc_version, req.user.id, kyc_status, isVerified ? null : rejection_reason.trim()]);
+			await client.query('INSERT INTO kyc_review_events(provider_id, submission_version, reviewer_id, decision, reason) VALUES ($1,$2,$3,$4,$5)', [user.id, review.rows[0].kyc_version, req.user.id, kyc_status, isVerified ? null : rejection_reason.trim()]);
 			await client.query('COMMIT');
 		} catch (error) { await client.query('ROLLBACK'); throw error; }
 		finally { client.release(); }
@@ -432,6 +449,8 @@ async function updateProviderKyc(req, res, next) {
 		const title = isVerified ? "🎖️ Verified Pro Badge Awarded!" : "KYC Document Verification Update";
 		const msg = isVerified
 			? "Congratulations! Your identity & background check documents have been verified. You have been awarded the Gold 'Verified Pro' badge!"
+			: revoking
+			? `Your ID verified mark was removed. Reason: ${rejection_reason} You can send a new document from your dashboard.`
 			: `Your KYC verification was not approved. Reason: ${rejection_reason || "Documents could not be verified."}`;
 
 		try {
@@ -451,6 +470,7 @@ async function updateProviderKyc(req, res, next) {
 			message: `Provider KYC updated to ${kyc_status}`,
 			provider_id: user.id,
 			kyc_status,
+			kyc_version: review.rows[0].kyc_version,
 			is_verified: isVerified,
 			verification_badge: badge,
 		});
@@ -461,8 +481,10 @@ async function updateProviderKyc(req, res, next) {
 
 async function getDisputes(req, res, next) {
 	try {
-		const { status = "all", page = 1, limit = 10 } = req.query;
-		const offset = (Math.max(1, parseInt(page, 10)) - 1) * parseInt(limit, 10);
+		const { status = "all" } = req.query;
+		const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+		const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+		const offset = (page - 1) * limit;
 
 		const whereClauses = [];
 		const params = [];

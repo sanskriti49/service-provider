@@ -8,7 +8,8 @@ class EventQueue extends EventEmitter {
 	constructor(options = {}) {
 		super();
 		this.options = options;
-		this.concurrency = options.concurrency ?? 5;
+		// Mostly waiting on the mail server, so several at once cost little.
+		this.concurrency = options.concurrency ?? (Number(process.env.EVENT_QUEUE_CONCURRENCY) || 10);
 		this.maxAttempts = options.maxAttempts ?? 3;
 		this.queueName = options.queueName || "taskgenie-events-v2";
 		this.pollMs = options.pollMs ?? 1000;
@@ -127,13 +128,19 @@ class EventQueue extends EventEmitter {
 	async flush() {
 		if (this.closing || !this.bullQueue || !this.redis.isRedisReady()) return;
 		if (this.dispatching) return this.dispatching;
-		this.dispatching = this.dispatchBatch();
+		// A full batch means more is waiting. Keep going: one batch a second would leave a
+		// busy evening's messages minutes behind.
+		this.dispatching = (async () => {
+			while (await this.dispatchBatch() && !this.closing && this.redis.isRedisReady());
+		})();
 		try { return await this.dispatching; }
 		finally { this.dispatching = null; }
 	}
 
 	async dispatchBatch() {
-		const rows = await this.store.claim();
+		const batch = 100;
+		const rows = await this.store.claim(batch);
+		let delivered = 0;
 		for (const row of rows) {
 			try {
 				const id = jobIdFor(row);
@@ -157,10 +164,13 @@ class EventQueue extends EventEmitter {
 				}
 				// Await Redis acceptance; retrying dispatch uses the same stable job id.
 				await this.store.dispatched(row, this.reconcileMs);
+				delivered++;
 			} catch (error) {
 				await this.store.dispatchFailed(row, error);
 			}
 		}
+		// Whether to go straight on. Not when nothing got through: Redis needs the pause.
+		return rows.length === batch && delivered > 0;
 	}
 
 	async getStats() {

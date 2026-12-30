@@ -3,9 +3,11 @@ const { activeBookingPredicate } = require("../utils/bookingLifecycle");
 const Joi = require("joi");
 const db = require("../config/db");
 const cache = require("../utils/cache");
+const { singleFlight } = require("../utils/singleFlight");
 const { hashIfPresent } = require("../utils/hash");
 const { getPriceDetails } = require("../utils/pricing");
 const kycStorage = require("../services/kycStorage");
+const { kycStatusSql } = require("../utils/kycStatus");
 const {
 	calculateHaversineDistance,
 	estimateTravelTimeMinutes,
@@ -240,13 +242,25 @@ async function createProvider(req, res, next) {
 		const userId = userInsert.rows[0].id;
 		const customId = userInsert.rows[0].custom_id;
 
-		await client.query(
+		// Signing up or sending an ID first already creates a bare row. Only an account that
+		// already offers a service, or that was reviewed, has really applied before.
+		const application = await client.query(
 			`INSERT INTO providers (
                 user_id, rating, availability, status,
                 kyc_doc_type, kyc_doc_number, kyc_doc_front, kyc_doc_back,
                 kyc_status, is_verified, kyc_submitted_at, kyc_version
             )
-            VALUES ($1,$2,$3,'pending',$4,$5,$6,$7,'pending',FALSE,NOW(),1)`,
+            VALUES ($1,$2,$3,'pending',$4,$5,$6,$7,'pending',FALSE,NOW(),1)
+            ON CONFLICT (user_id) DO UPDATE SET
+                rating = EXCLUDED.rating, availability = EXCLUDED.availability, status = 'pending',
+                kyc_doc_type = EXCLUDED.kyc_doc_type, kyc_doc_number = EXCLUDED.kyc_doc_number,
+                kyc_doc_front = EXCLUDED.kyc_doc_front, kyc_doc_back = EXCLUDED.kyc_doc_back,
+                kyc_status = 'pending', is_verified = FALSE, verification_badge = NULL, verified_at = NULL,
+                kyc_submitted_at = NOW(), kyc_version = providers.kyc_version + 1,
+                kyc_reviewed_by = NULL, kyc_reviewed_at = NULL, kyc_rejection_reason = NULL
+            WHERE providers.status = 'pending'
+              AND NOT EXISTS (SELECT 1 FROM provider_services ps WHERE ps.provider_id = providers.user_id)
+            RETURNING user_id`,
 			[
 				userId,
 				rating ?? null,
@@ -257,6 +271,10 @@ async function createProvider(req, res, next) {
 				kyc_doc_back || null,
 			],
 		);
+		if (!application.rows.length) {
+			await client.query("ROLLBACK");
+			return res.status(409).json({ error: "An application already exists for this account" });
+		}
 
 		await client.query(
 			`INSERT INTO provider_services (provider_id, service_id, price, price_unit, is_visible)
@@ -292,6 +310,7 @@ async function createProvider(req, res, next) {
 	} catch (err) {
 		await client.query("ROLLBACK");
 		if (err.code === "23505") return res.status(409).json({ error: "An application already exists for this account" });
+		console.error("Provider application failed:", err.code || err.name, err.message);
 		return res.status(500).json({ error: "Unable to submit the application. Please try again." });
 	} finally {
 		client.release();
@@ -339,8 +358,8 @@ async function getProviders(req, res, next) {
     } = value;
     const hasUserCoords = validCoordinates(lat, lng);
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const hasPagination = limit != null || req.query.page != null;
-    const limitNum = limit != null ? Math.min(100, Math.max(1, parseInt(limit, 10))) : 20;
+    // Always a page: a popular city can have thousands of matches.
+    const limitNum = limit != null ? Math.min(100, Math.max(1, parseInt(limit, 10))) : 50;
     const cacheKey = "providers_" + JSON.stringify({
       service,
       lat,
@@ -351,22 +370,33 @@ async function getProviders(req, res, next) {
       max_price,
       date,
       start_time,
-      page: hasPagination ? pageNum : undefined,
-      limit: hasPagination ? limitNum : undefined
+      page: pageNum,
+      limit: limitNum
     });
+    const send = ({ providers, total, hasMore }) => {
+      if (typeof res.set === "function") {
+        res.set("X-Total-Count", String(total));
+        res.set("X-Page", String(pageNum));
+        res.set("X-Limit", String(limitNum));
+        res.set("X-Total-Pages", String(Math.ceil(total / limitNum) || 1));
+        res.set("X-Has-More", String(hasMore));
+      }
+      return res.json(providers);
+    };
     if (!date) {
       const cached = cache.get(cacheKey);
-      if (cached) return res.json(cached);
+      if (cached) return send(cached);
     }
+    return send(await singleFlight(cacheKey, async () => {
     let spatial = hasUserCoords && (await checkPostGisSupport(db));
+    // Everyone stands somewhere slightly different, so searches are read per neighbourhood
+    // (about 5 km) with a margin, and shared. Each person's exact distance is worked out below.
+    const near = hasUserCoords ? { lat: Math.round(lat / 0.05) * 0.05, lng: Math.round(lng / 0.05) * 0.05, radius: radius + 4 } : null;
     const select = async () => {
       const params = [],
         where = ["p.status = 'approved'"];
-      let distanceSelect = "";
       if (spatial) {
-        params.push(lng, lat, radius * 1000 + 0.01);
-        distanceSelect = ", ST_Distance(u.geom, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, false)/1000 AS postgis_distance_km";
-        // A centimetre tolerance only selects candidates; the shared full-precision distance below decides eligibility.
+        params.push(near.lng, near.lat, near.radius * 1000);
         where.push("(ST_DWithin(u.geom,ST_SetSRID(ST_MakePoint($1,$2),4326)::geography,$3,false) OR u.geom IS NULL)");
       }
       if (service) {
@@ -381,28 +411,41 @@ async function getProviders(req, res, next) {
         params.push(max_price);
         where.push(`ps.price<=$${params.length}`);
       }
-      return db.query(`SELECT DISTINCT ON (u.id) u.name,u.photo,u.phone,u.bio,u.location,u.custom_id,u.lat,u.lng,
-    s.name AS service,s.slug AS service_slug,s.id AS service_id,ps.price,ps.price_unit,
-    p.rating,p.user_id,p.availability,COALESCE(p.is_verified,FALSE) AS is_verified,p.verification_badge,
-    COALESCE(p.kyc_status,'pending') AS kyc_status ${distanceSelect}
+      if (hasUserCoords && !spatial) {
+        // A box around the circle, so the lat/lng index can discard the rest of the country.
+        const latSpan = near.radius / 111 + 0.01, lngSpan = latSpan / Math.max(0.01, Math.cos(Math.min(89, Math.abs(near.lat) + latSpan) * Math.PI / 180));
+        params.push(near.lat - latSpan, near.lat + latSpan);
+        where.push(`u.lat BETWEEN $${params.length - 1} AND $${params.length}`);
+        if (Math.abs(near.lng) + lngSpan < 180) {
+          params.push(near.lng - lngSpan, near.lng + lngSpan);
+          where.push(`u.lng BETWEEN $${params.length - 1} AND $${params.length}`);
+        }
+      }
+      // Only what ranking needs. The page's details are read once it is known who is on it.
+      return db.query(`SELECT DISTINCT ON (u.id) u.lat,u.lng,ps.id AS offer_id,ps.price,p.rating,p.user_id
     FROM providers p JOIN users u ON p.user_id=u.id
     JOIN provider_services ps ON ps.provider_id=p.user_id AND ps.is_visible=TRUE
     JOIN services s ON s.id=ps.service_id WHERE ${where.join(" AND ")}
     ORDER BY u.id,ps.created_at ASC,ps.id ASC`, params);
     };
-    let result;
-    try {
-      result = await select();
-    } catch (err) {
-      if (!spatial || !["42703", "42883", "42704"].includes(err.code)) throw err;
-      spatial = false;
-      spatialCapability = {
-        supported: false,
-        expires: Date.now() + 5000
-      };
-      result = await select();
-    }
-    let providers = result.rows.map(p => {
+    const candidatesKey = "providers_near_" + JSON.stringify([near, service, min_rating, max_price]);
+    const candidates = cache.get(candidatesKey) || await singleFlight(candidatesKey, async () => {
+      let result;
+      try {
+        result = await select();
+      } catch (err) {
+        if (!spatial || !["42703", "42883", "42704"].includes(err.code)) throw err;
+        spatial = false;
+        spatialCapability = {
+          supported: false,
+          expires: Date.now() + 5000
+        };
+        result = await select();
+      }
+      cache.set(candidatesKey, result.rows, 30000, { local: true });
+      return result.rows;
+    });
+    let providers = candidates.map(p => {
       const distance = hasUserCoords ? calculateHaversineDistance(lat, lng, p.lat, p.lng) : null;
       return {
         ...p,
@@ -415,54 +458,59 @@ async function getProviders(req, res, next) {
     if (hasUserCoords) providers = providers.filter(p => p.is_nearby === true);
 
     const avgPrice = providers.length ? providers.reduce((sum, p) => sum + Number(p.price), 0) / providers.length : 500;
-    providers = providers.map(p => ({
-      ...p,
-      match_score: calculateMatchScore({
-        distanceKm: p.distance_km,
-        maxRadiusKm: radius,
-        rating: p.rating,
-        price: Number(p.price),
-        avgPrice,
-        hasAvailableSlots: null
-      })
-    }));
+    for (const p of providers) p.match_score = calculateMatchScore({
+      distanceKm: p.distance_km,
+      maxRadiusKm: radius,
+      rating: p.rating,
+      price: Number(p.price),
+      avgPrice,
+      hasAvailableSlots: null
+    });
     const mode = sort_by || (hasUserCoords ? "recommended" : "rating");
+    const byId = (a, b) => (a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : 0);
     providers.sort((a, b) => {
-      if (mode === "distance") return (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || String(a.user_id).localeCompare(String(b.user_id));
-      if (mode === "price_asc") return Number(a.price) - Number(b.price) || String(a.user_id).localeCompare(String(b.user_id));
-      if (mode === "price_desc") return Number(b.price) - Number(a.price) || String(a.user_id).localeCompare(String(b.user_id));
-      if (mode === "rating") return Number(b.rating ?? 0) - Number(a.rating ?? 0) || String(a.user_id).localeCompare(String(b.user_id));
-      return b.match_score - a.match_score || (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || Number(b.rating ?? 0) - Number(a.rating ?? 0) || String(a.user_id).localeCompare(String(b.user_id));
+      if (mode === "distance") return (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || byId(a, b);
+      if (mode === "price_asc") return Number(a.price) - Number(b.price) || byId(a, b);
+      if (mode === "price_desc") return Number(b.price) - Number(a.price) || byId(a, b);
+      if (mode === "rating") return Number(b.rating ?? 0) - Number(a.rating ?? 0) || byId(a, b);
+      return b.match_score - a.match_score || (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || Number(b.rating ?? 0) - Number(a.rating ?? 0) || byId(a, b);
     });
 
+    const pageEnd = pageNum * limitNum;
+    let unchecked = 0;
     if (date) {
       const schedule = require("../services/bookingSchedule");
       const available = [];
-      const targetAvailable = hasPagination ? pageNum * limitNum : null;
-      for (let offset = 0; offset < providers.length; offset += 4) {
-        if (targetAvailable && available.length >= targetAvailable) break;
-        const batch = await Promise.all(providers.slice(offset, offset + 4).map(async p => {
+      // Best matches first, stopping as soon as the page is full. Read in growing groups, so
+      // a day when nearly everyone is busy takes a few queries and not one set per provider.
+      let checked = 0;
+      let size = Math.min(100, Math.max(4, pageEnd));
+      while (checked < providers.length && available.length < pageEnd) {
+        const group = providers.slice(checked, checked + size);
+        checked += group.length;
+        size = Math.min(200, size * 2);
+        const [details, calendars] = await Promise.all([
+          loadOffers(group),
+          schedule.loadCalendars(db, group.map(p => p.user_id), date, 1),
+        ]);
+        const free = await mapLimit(group, 10, async p => {
+          const offer = details.get(p.offer_id);
+          if (!offer) return null;
           try {
-            if (start_time) await schedule.validateSchedule(db, {
+            const [day] = await schedule.getAvailability(db, {
               provider_id: p.user_id,
-              service_id: p.service_id,
-              date,
-              start_time,
+              service_id: offer.service_id,
+              from: date,
+              days: 1,
+              preferredStart: start_time,
               latitude: lat,
               longitude: lng,
               radius
-            });else {
-              const days = await schedule.getAvailability(db, {
-                provider_id: p.user_id,
-                service_id: p.service_id,
-                from: date,
-                days: 1,
-                latitude: lat,
-                longitude: lng,
-                radius
-              });
-              if (!days[0]?.free_slots.length) return null;
-            }
+            }, new Date(), {
+              calendar: calendars.get(p.user_id),
+              selected: { price: offer.price, name: offer.service, service_id: offer.service_id, provider_lat: p.lat, provider_lng: p.lng }
+            });
+            if (!(start_time ? day?.free_slots.some(slot => slot.start === start_time) : day?.free_slots.length)) return null;
             return {
               ...p,
               availability_status: "available",
@@ -476,40 +524,54 @@ async function getProviders(req, res, next) {
               })
             };
           } catch (err) {
-            if ([400, 409].includes(err.status)) return null;
+            // Unverifiable travel hides one provider for now; it must not fail the search.
+            if ([400, 409, 503].includes(err.status)) return null;
             throw err;
           }
-        }));
-        available.push(...batch.filter(Boolean));
+        });
+        available.push(...free.filter(Boolean));
       }
+      unchecked = providers.length - checked;
+      // Everyone here gains the same availability points, so the ranking order still holds.
       providers = available;
-      providers.sort((a, b) => {
-        if (mode === "distance") return (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || String(a.user_id).localeCompare(String(b.user_id));
-        if (mode === "price_asc") return Number(a.price) - Number(b.price) || String(a.user_id).localeCompare(String(b.user_id));
-        if (mode === "price_desc") return Number(b.price) - Number(a.price) || String(a.user_id).localeCompare(String(b.user_id));
-        if (mode === "rating") return Number(b.rating ?? 0) - Number(a.rating ?? 0) || String(a.user_id).localeCompare(String(b.user_id));
-        return b.match_score - a.match_score || (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || Number(b.rating ?? 0) - Number(a.rating ?? 0) || String(a.user_id).localeCompare(String(b.user_id));
-      });
     }
 
-    const totalCount = providers.length;
-    let paginated = providers;
-    if (hasPagination) {
-      const startIndex = (pageNum - 1) * limitNum;
-      paginated = providers.slice(startIndex, startIndex + limitNum);
-      if (typeof res.set === "function") {
-        res.set("X-Total-Count", String(totalCount));
-        res.set("X-Page", String(pageNum));
-        res.set("X-Limit", String(limitNum));
-        res.set("X-Total-Pages", String(Math.ceil(totalCount / limitNum) || 1));
-      }
-    }
-
-    if (!date) cache.set(cacheKey, paginated, 45000);
-    return res.json(paginated);
+    const page = providers.slice(pageEnd - limitNum, pageEnd);
+    const details = await loadOffers(page);
+    const found = {
+      providers: page.filter(p => details.has(p.offer_id)).map(({ offer_id, ...p }) => ({ ...details.get(offer_id), ...p })),
+      // With a day chosen this counts the ones checked so far; X-Has-More says if there may be others.
+      total: providers.length,
+      hasMore: providers.length > pageEnd || unchecked > 0
+    };
+    if (!date) cache.set(cacheKey, found, 15000, { local: true });
+    return found;
+    }));
   } catch (err) {
     next(err);
   }
+}
+
+/** What a search result shows, for these offers only. Contact details are not part of it. */
+async function loadOffers(offers) {
+  if (!offers.length) return new Map();
+  const { rows } = await db.query(`SELECT ps.id AS offer_id,u.name,u.photo,u.bio,u.location,u.custom_id,
+    s.name AS service,s.slug AS service_slug,s.id AS service_id,ps.price,ps.price_unit,
+    p.availability,COALESCE(p.is_verified,FALSE) AS is_verified,p.verification_badge,
+    COALESCE(p.kyc_status,'pending') AS kyc_status
+    FROM provider_services ps JOIN providers p ON p.user_id=ps.provider_id JOIN users u ON u.id=p.user_id
+    JOIN services s ON s.id=ps.service_id WHERE ps.provider_id=ANY($1::uuid[]) AND ps.id::text=ANY($2::text[])`,
+    [offers.map(p => p.user_id), offers.map(p => String(p.offer_id))]);
+  return new Map(rows.map(({ offer_id, ...row }) => [offer_id, row]));
+}
+
+async function mapLimit(items, limit, work) {
+  const results = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) { const i = next++; results[i] = await work(items[i]); }
+  }));
+  return results;
 }
 
 async function matchProviders(req, res, next) {
@@ -1028,7 +1090,7 @@ async function getKycStatus(req, res, next) {
 
 		const result = await db.query(
 			`SELECT u.id, u.name, u.email, u.phone,
-			        CASE WHEN p.user_id IS NULL THEN 'not_submitted' ELSE p.kyc_status END AS kyc_status,
+			        ${kycStatusSql} AS kyc_status,
 			        COALESCE(p.is_verified, FALSE) AS is_verified,
 			        p.verification_badge,
 			        p.kyc_doc_type,
@@ -1146,6 +1208,7 @@ async function submitKyc(req, res, next) {
 			kyc: updateRes.rows[0],
 		});
 	} catch (err) {
+		console.error("KYC submission failed:", err.code || err.name, err.message);
 		return res.status(500).json({ error: "Unable to submit the documents. Please try again." });
 	}
 }

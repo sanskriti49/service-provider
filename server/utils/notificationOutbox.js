@@ -84,6 +84,16 @@ class NotificationOutbox {
 		return row;
 	}
 
+	/** Delivered messages are only useful for a while. Failed ones stay for someone to look at. */
+	async purge(days = 14, limit = 5000) {
+		return (await this.db.query(
+			`DELETE FROM notification_outbox WHERE id IN (
+				SELECT id FROM notification_outbox
+				WHERE status='completed' AND completed_at < clock_timestamp() - $1 * INTERVAL '1 day'
+				LIMIT $2 FOR UPDATE SKIP LOCKED)`, [days, limit],
+		)).rowCount;
+	}
+
 	async summary() {
 		const { rows } = await this.db.query(
 			`SELECT status, COUNT(*)::int AS count,

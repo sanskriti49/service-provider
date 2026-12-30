@@ -5,18 +5,29 @@ const express = require("express");
 const cors = require("cors");
 const compression = require("compression");
 const app = express();
-app.set("trust proxy", 1);
+// How many proxies stand in front of this API. Too few, and every visitor appears to come
+// from the proxy's own address and shares one rate limit.
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));
 const httpServer = http.createServer(app);
+// Outlive the load balancer's idle connections (usually 60s). If we close first, the
+// request it is just sending down one of them fails with a 502.
+httpServer.keepAliveTimeout = 65000;
+httpServer.headersTimeout = 66000;
 const db = require("./config/db");
-const { initSocket } = require("./utils/socket");
+const { initSocket, getIO } = require("./utils/socket");
 
 // Global process safeguards against unhandled background rejections
 process.on("unhandledRejection", (reason) => {
 	console.warn("⚠️ [Server Process] Handled rejection:", reason?.message || reason);
 });
 
+let isShuttingDown = false;
+
+// After an uncaught exception the process state is unknown. Drain and exit so the
+// host (or nodemon) starts a clean one, rather than leaving a process that looks alive.
 process.on("uncaughtException", (err) => {
-	console.error("⚠️ [Server Process] Handled exception:", err?.message || err);
+	console.error("❌ [Server Process] Uncaught exception, restarting:", err?.stack || err);
+	gracefulShutdown("uncaughtException", 1);
 });
 
 const corsOptions = {
@@ -73,6 +84,8 @@ const corsOptions = {
 		"X-Page",
 		"X-Limit",
 		"X-Total-Pages",
+		"X-Has-More",
+		"Retry-After",
 		"Idempotency-Key",
 		"idempotency-key",
 	],
@@ -92,11 +105,18 @@ app.use(
 app.disable("x-powered-by");
 app.use(compression());
 app.use(cors(corsOptions));
+
+const { register, metricsMiddleware, updatePoolMetrics } = require("./utils/metrics");
+const { globalLimiter } = require("./middleware/rateLimiter");
+app.use(metricsMiddleware);
+// Before the body is read: a refused request must not cost us parsing megabytes of JSON.
+app.use("/api", globalLimiter);
 app.use(
 	express.json({
 		limit: "5mb",
+		// Only the payment webhook checks a signature over the raw bytes.
 		verify: (req, res, buf) => {
-			req.rawBody = buf;
+			if (req.originalUrl.startsWith("/api/bookings/webhook")) req.rawBody = buf;
 		},
 	}),
 );
@@ -104,13 +124,10 @@ app.use(
 app.use("/uploads", require("./middleware/blockLegacyKyc"));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-const { register, metricsMiddleware, updatePoolMetrics } = require("./utils/metrics");
-const { globalLimiter } = require("./middleware/rateLimiter");
 const { getCircuitBreakerStatus } = require("./utils/circuitBreaker");
 const eventQueue = require("./utils/eventQueue");
+const { pendingMigrations } = require("./migrations/pending");
 eventQueue.start();
-app.use(metricsMiddleware);
-app.use("/api", globalLimiter);
 
 const providerRoutes = require("./routes/providerRoutes");
 const serviceRoutes = require("./routes/servicesRoutes");
@@ -126,6 +143,12 @@ const adminRoutes = require("./routes/adminRoutes");
 const supportRoutes = require("./routes/supportRoutes");
 const accountRoutes = require("./routes/accountRoutes");
 const errorHandler = require("./middleware/errorHandler");
+const { bulkhead } = require("./middleware/bulkhead");
+
+// Browsing and reports. One of these requests can run several queries side by side, so a
+// quarter of the connections keeps even a stuck area well short of using them all.
+const readsAtOnce = Math.max(2, Math.floor(db.getPoolStats().maxLimit / 4));
+for (const area of ["/api/providers", "/api/reviews", "/api/admin"]) app.use(area, bulkhead({ max: readsAtOnce }));
 
 app.use("/api/providers", providerRoutes);
 app.use("/api/services", serviceRoutes);
@@ -143,7 +166,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/support", supportRoutes);
 
 // Mock S3 direct upload endpoint for local zero-config offline development & testing
-app.put("/api/providers/mock-s3-upload", express.raw({ type: "*/*", limit: "10mb" }), (req, res) => {
+if (process.env.NODE_ENV !== "production") app.put("/api/providers/mock-s3-upload", express.raw({ type: "*/*", limit: "10mb" }), (req, res) => {
 	res.status(200).json({
 		success: true,
 		message: "Mock S3 direct upload successful",
@@ -167,12 +190,19 @@ app.get("/metrics", async (req, res) => {
 });
 
 app.use("/health", require("./routes/healthRoutes").createHealthRouter({
-    db, eventQueue, updatePoolMetrics, getCircuitBreakerStatus,
+    db, eventQueue, updatePoolMetrics, getCircuitBreakerStatus, pendingMigrations,
 }));
 
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 3000;
+// A server that can't listen can't serve anyone: say why and exit instead of idling.
+httpServer.on("error", (err) => {
+	console.error(err.code === "EADDRINUSE"
+		? `❌ [Server] Port ${PORT} is already in use. Stop the other API first.`
+		: `❌ [Server] Could not listen on port ${PORT}: ${err.message}`);
+	process.exit(1);
+});
 httpServer.listen(PORT, () => {
 	console.log(`🚀 Server listening with WebSocket on port ${PORT}`);
 });
@@ -190,9 +220,30 @@ if (process.env.NODE_ENV !== "test" && process.env.RAZORPAY_KEY_ID && process.en
     reconciliationRunner.start();
 }
 
+// Lapse unanswered requests, send reminders and release reviewed no-shows. Independent of
+// Razorpay: cash bookings need it too. It waits until the database has its tables.
+let automationRunner = null;
+if (process.env.NODE_ENV !== "test" && process.env.BOOKING_AUTOMATION_ENABLED !== "false") {
+    const { createBookingAutomation } = require("./services/bookingAutomation");
+    const { createReconciliationRunner } = require("./utils/reconciliationLifecycle");
+    const automation = createBookingAutomation({ db, publish: (...args) => eventQueue.publish(...args) });
+    let schemaReady = false;
+    automationRunner = createReconciliationRunner({
+        reconcile: async (opts) => {
+            schemaReady ||= (await pendingMigrations(db)).length === 0;
+            return schemaReady ? automation.run(opts) : { skipped: "schema behind" };
+        },
+        intervalMs: 60000,
+        onError: (error) => console.error(JSON.stringify({ event: "booking_automation_failed", code: error.code || error.name })),
+    });
+    automationRunner.start();
+}
+pendingMigrations(db).then((pending) => {
+	if (pending.length) console.error(`❌ [Schema] The database is missing ${pending.join(", ")}. Bookings and payments will fail until you run: npm run migrate:pending`);
+}).catch(() => {}); // /health/ready reports an unreachable database
+
 // Graceful Shutdown: Handle container stops cleanly (Kubernetes / Docker / ECS)
-let isShuttingDown = false;
-async function gracefulShutdown(signal) {
+async function gracefulShutdown(signal, exitCode = 0) {
 	if (isShuttingDown) return;
 	isShuttingDown = true;
 	console.log(`\n🛑 [Server] Received ${signal}. Starting graceful shutdown...`);
@@ -202,18 +253,23 @@ async function gracefulShutdown(signal) {
 	}, 10000).unref();
 
 	try {
+		// Finish requests already in progress, but send live chat connections away now: they
+		// never end on their own, and the client reconnects to another instance by itself.
 		await new Promise((resolve, reject) => {
 			httpServer.close((err) => {
 				if (err) return reject(err);
 				console.log("🔒 [Server] Closed HTTP & WebSocket listener.");
 				resolve();
 			});
+			getIO()?.local.disconnectSockets(true); // local: the other instances keep theirs
+			setInterval(() => httpServer.closeIdleConnections(), 100).unref();
 		});
 
-		if (reconciliationRunner) {
-			const drain = await reconciliationRunner.stopAndDrain(4000);
-			if (!drain.drained) {
-				console.warn("⚠️ [Server] Reconciliation did not drain within 4s; proceeding with shutdown.");
+		const runners = [reconciliationRunner, automationRunner].filter(Boolean);
+		if (runners.length) {
+			const drains = await Promise.all(runners.map((runner) => runner.stopAndDrain(4000)));
+			if (drains.some((drain) => !drain.drained)) {
+				console.warn("⚠️ [Server] Background booking work did not drain within 4s; proceeding with shutdown.");
 			}
 		}
 
@@ -231,7 +287,7 @@ async function gracefulShutdown(signal) {
 		await closeRedis();
 
 		console.log("✅ [Server] Graceful shutdown completed cleanly.");
-		process.exit(0);
+		process.exit(exitCode);
 	} catch (err) {
 		console.error("❌ [Server] Error during graceful shutdown:", err);
 		process.exit(1);

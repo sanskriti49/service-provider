@@ -1,6 +1,5 @@
 const { Server } = require("socket.io");
-const jwt = require("jsonwebtoken");
-const db = require("../config/db");
+const { sessionUser } = require("./sessionUser");
 const chat = require("./chatService");
 
 let io = null;
@@ -21,17 +20,17 @@ function initSocket(httpServer, corsOptions) {
 		try {
 			const { createAdapter } = require("@socket.io/redis-adapter");
 			const { createRedisClient } = require("../config/redisClient");
-			const pubClient = createRedisClient();
-			const subClient = pubClient.duplicate();
-
-			Promise.all([pubClient.connect().catch(() => {}), subClient.connect().catch(() => {})])
-				.then(() => {
-					io.adapter(createAdapter(pubClient, subClient));
-					console.log("⚡ [Socket.IO] Redis cluster adapter initialized for horizontal multi-instance scaling.");
-				})
-				.catch((err) => {
-					console.warn("ℹ️ [Socket.IO] Redis adapter init notice:", err.message);
-				});
+			// While Redis is away, drop the copy meant for other instances instead of queueing
+			// it without end. People connected here still get theirs, and every message is in
+			// the database for the rest to load.
+			const pubClient = createRedisClient({ enableOfflineQueue: false, maxRetriesPerRequest: 1 });
+			const subClient = createRedisClient();
+			const publish = pubClient.publish.bind(pubClient);
+			pubClient.publish = (...args) => (pubClient.status === "ready" ? publish(...args).catch(() => 0) : Promise.resolve(0));
+			for (const client of [pubClient, subClient]) client.connect().catch(() => {}); // keeps retrying by itself
+			// Installed before anyone connects: swapping it in later would forget which rooms
+			// the first people to connect are in, and they would stop receiving messages.
+			io.adapter(createAdapter(pubClient, subClient));
 		} catch (adapterErr) {
 			console.warn("ℹ️ [Socket.IO] Operating with single-process in-memory adapter:", adapterErr.message);
 		}
@@ -48,24 +47,23 @@ function initSocket(httpServer, corsOptions) {
 		}
 
 		try {
-			const decoded = jwt.verify(token, process.env.JWT_SECRET);
-			const userId = chat.uuid(decoded.id || decoded.userId, "userId");
-			const { rows } = await db.query("SELECT id, role FROM users WHERE id = $1", [userId]);
-			if (!rows.length) return next(new Error("Invalid token"));
-			socket.userId = rows[0].id;
-			socket.userRole = rows[0].role;
-			socket.tokenExpiresAt = decoded.exp ? decoded.exp * 1000 : null;
+			// After a restart everyone reconnects at once; the shared lookup keeps that cheap.
+			const session = await sessionUser(token);
+			if (!session) return next(new Error("Invalid token"));
+			socket.userId = chat.uuid(session.user.id, "userId");
+			socket.userRole = session.user.role;
+			socket.tokenExpiresAt = session.expiresAt;
 			next();
 		} catch (err) {
-			console.warn("Socket auth error:", err.message);
-			next(new Error("Invalid token"));
+			// Not the token's fault, and the client signs people out over "token" errors.
+			console.warn("Live chat sign-in failed:", err.code || err.message);
+			next(new Error("Temporarily unavailable"));
 		}
 	});
 
 	io.on("connection", (socket) => {
 		const userRoom = `user_${socket.userId}`;
 		socket.join(userRoom);
-		console.log(`🔌 Socket connected: ${socket.id} (User: ${socket.userId}, Role: ${socket.userRole})`);
 
 		// Expired sessions must also stop receiving private pushes, not just sending.
 		let expiryTimer;
@@ -114,7 +112,6 @@ function initSocket(httpServer, corsOptions) {
 
 		socket.on("disconnect", () => {
 			clearTimeout(expiryTimer);
-			console.log(`🔌 Socket disconnected: ${socket.id}`);
 		});
 	});
 

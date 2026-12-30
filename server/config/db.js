@@ -23,6 +23,17 @@ const baseConfig = {
 	allowExitOnIdle: true,
 };
 
+// No single query or forgotten transaction may hold one of these few connections for long:
+// one blocked table would otherwise use them all up and take every page down with it.
+const ms = (name, fallback) => {
+	const value = Number(process.env[name]);
+	return Number.isInteger(value) && value > 0 ? value : fallback;
+};
+const QUERY_TIMEOUT_MS = ms("DB_QUERY_TIMEOUT_MS", 10000);
+const TRANSACTION_LIMITS = `SET LOCAL statement_timeout = ${ms("DB_STATEMENT_TIMEOUT_MS", 15000)};
+	SET LOCAL lock_timeout = ${ms("DB_LOCK_TIMEOUT_MS", 8000)};
+	SET LOCAL idle_in_transaction_session_timeout = ${ms("DB_IDLE_TRANSACTION_TIMEOUT_MS", 30000)}`;
+
 // Prioritize DATABASE_URL whenever defined (e.g. Neon Cloud), else fall back to local credentials
 const poolConfig = hasDatabaseUrl
 	? {
@@ -71,9 +82,26 @@ function getPoolStats() {
 	};
 }
 
+// Transaction poolers (Neon, PgBouncer) refuse these as connection settings, so they
+// travel with BEGIN. That also costs no extra round trip.
+const limited = new WeakSet();
+async function connect() {
+	const client = await pool.connect();
+	if (!limited.has(client)) {
+		limited.add(client);
+		const query = client.query;
+		client.query = function (text, ...rest) {
+			return query.call(this, text === "BEGIN" ? `BEGIN; ${TRANSACTION_LIMITS}` : text, ...rest);
+		};
+	}
+	return client;
+}
+
 module.exports = {
-	query: (text, params) => pool.query(text, params),
-	connect: () => pool.connect(),
+	query: (text, params) => pool.query(typeof text === "string"
+		? { text, values: params, query_timeout: QUERY_TIMEOUT_MS }
+		: { query_timeout: QUERY_TIMEOUT_MS, ...text }, typeof text === "string" ? undefined : params),
+	connect,
 	end: () => pool.end(),
 	getPoolStats,
 	pool,

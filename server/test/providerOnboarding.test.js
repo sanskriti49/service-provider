@@ -10,6 +10,7 @@ function fixture(knownService=true, storage={documentExists:async()=>true}) {
 		queries.push({sql,params});
 		if(sql.includes("SELECT id FROM services")) return {rows:knownService?[{id:"33333333-3333-4333-8333-333333333333"}]:[]};
 		if(sql.includes("UPDATE users SET")) return {rows:[{id:"11111111-1111-4111-8111-111111111111",custom_id:"SRVEXAMPLE12345"}]};
+		if(sql.includes("INSERT INTO providers (")) return {rows:[{user_id:"11111111-1111-4111-8111-111111111111"}]};
 		return {rows:[]};
 	},release:()=>queries.push({sql:"release"})};
 	const filename=path.resolve(__dirname,"../controllers/providerController.js"),instance=new Module(filename,module);

@@ -10,7 +10,7 @@ const sendEmail = require("../utils/sendEmail");
 
 const verifyToken = require("../middleware/verifyToken");
 const verifyTurnstile = require("../middleware/verifyRecaptcha");
-const { authLimiter } = require("../middleware/rateLimiter");
+const { authLimiter, addressLimiter } = require("../middleware/rateLimiter");
 
 const { formatName } = require("../utils/formatName");
 const { normalizeEmail } = require("../utils/normalizeEmail");
@@ -54,6 +54,7 @@ const getSafeUser = (user) => {
 };
 
 const cache = require("../utils/cache");
+const { kycStatusSql } = require("../utils/kycStatus");
 
 router.post("/logout", verifyToken, (req, res) => {
 	const authHeader = req.headers.authorization;
@@ -80,9 +81,9 @@ router.get("/me", verifyToken, async (req, res) => {
 			        p.status AS provider_status,
 			        COALESCE(p.is_verified, FALSE) AS is_verified,
 			        p.verification_badge,
-			        COALESCE(p.kyc_status, 'pending') AS kyc_status,
+			        ${kycStatusSql} AS kyc_status,
 			        p.kyc_doc_type,
-			        p.rejection_reason,
+			        CASE WHEN p.kyc_status = 'rejected' THEN COALESCE(p.kyc_rejection_reason, p.rejection_reason) ELSE p.rejection_reason END AS rejection_reason,
 			        p.verified_at,
 			        p.kyc_submitted_at
 			 FROM users u
@@ -224,7 +225,7 @@ router.post("/verify-email-change", authLimiter, verifyToken, async (req, res) =
 	}
 });
 
-router.post("/google", async (req, res) => {
+router.post("/google", addressLimiter, async (req, res) => {
 	try {
 		let { googleToken, lat, lng, location } = req.body;
 
@@ -244,7 +245,7 @@ router.post("/google", async (req, res) => {
 					location,
 				)}`;
 				const geoRes = await axios.get(url, {
-					headers: { "User-Agent": "TaskGenie/1.0" },
+					headers: { "User-Agent": "TaskGenie/1.0" }, timeout: 3000,
 				});
 				if (geoRes.data && geoRes.data.length > 0) {
 					lat = parseFloat(geoRes.data[0].lat);
@@ -257,7 +258,7 @@ router.post("/google", async (req, res) => {
 			try {
 				const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
 				const geoRes = await axios.get(url, {
-					headers: { "User-Agent": "TaskGenie/1.0" },
+					headers: { "User-Agent": "TaskGenie/1.0" }, timeout: 3000,
 				});
 				if (geoRes.data) {
 					const addr = geoRes.data.address;
