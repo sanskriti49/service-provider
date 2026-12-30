@@ -62,6 +62,7 @@ test("chat PostgreSQL, HTTP and real Socket.IO integration", { skip: !testUrl, t
 	const { chatSchema } = require("../migrations/migrate_chat");
 	await pool.query(chatSchema.replaceAll("public.", `${schema}.`));
 	await pool.query(chatSchema.replaceAll("public.", `${schema}.`)); // migration is repeatable
+	await pool.query("ALTER TABLE users ADD COLUMN tokens_valid_after timestamptz, ADD COLUMN deleted_at timestamptz");
 	const customer = randomUUID(), provider = randomUUID(), outsider = randomUUID();
 	for (const [id, role] of [[customer, "customer"], [provider, "provider"], [outsider, "customer"]]) {
 		await pool.query("INSERT INTO users (id, name, email, password, role) VALUES ($1, 'Chat Test', $2, 'unused', $3)", [id, `${id}@example.invalid`, role]);

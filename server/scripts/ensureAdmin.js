@@ -2,6 +2,7 @@ const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
 const db = require("../config/db");
 const bcrypt = require("bcrypt");
+const crypto = require("node:crypto");
 const { customAlphabet } = require("nanoid");
 
 async function ensureAdmin() {
@@ -20,7 +21,9 @@ async function ensureAdmin() {
 
 		const adminEmail = (process.env.ADMIN_EMAIL || "admin@taskgenie.com").toLowerCase().trim();
 		const adminName = process.env.ADMIN_NAME || "System Administrator";
-		const adminPassword = process.env.ADMIN_PASSWORD || "Admin@TaskGenie2026!";
+		// Never a built-in password: this file is public, so everyone would know it.
+		const adminPassword = process.env.ADMIN_PASSWORD || crypto.randomBytes(18).toString("base64url");
+		if (adminPassword.length < 12) throw new Error("ADMIN_PASSWORD must be at least 12 characters");
 		const hashedPassword = await bcrypt.hash(adminPassword, 10);
 
 		const genAdminId = customAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 15);
@@ -38,6 +41,7 @@ async function ensureAdmin() {
 				[customId, hashedPassword, userId]
 			);
 			console.log(`✅ Updated existing user ${adminEmail} to Administrator role!`);
+			if (!process.env.ADMIN_PASSWORD) console.log(`   Password: ${adminPassword}   (shown once, save it now)`);
 		} else {
 			await client.query(
 				`INSERT INTO users (name, email, password, role, custom_id, phone)
@@ -46,7 +50,7 @@ async function ensureAdmin() {
 			);
 			console.log(`✅ Created new Administrator account!`);
 			console.log(`   Email:    ${adminEmail}`);
-			console.log(`   Password: ${adminPassword}`);
+			console.log(process.env.ADMIN_PASSWORD ? "   Password: the ADMIN_PASSWORD you set" : `   Password: ${adminPassword}   (shown once, save it now)`);
 			console.log(`   CustomID: ${customId}`);
 		}
 	} catch (err) {

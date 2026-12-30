@@ -5,5 +5,7 @@ global:
 scrape_configs:
   - job_name: "taskgenie_api"
     metrics_path: "/metrics"
+    authorization:
+      credentials: local-only # the API's METRICS_TOKEN
     static_configs:
       - targets: ["api:5000"]

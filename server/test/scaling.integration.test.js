@@ -133,7 +133,10 @@ test("behaviour with many people at once", { skip: !serverUrl, timeout: 100000 }
 		const seen = async (as, role) => { const { data } = await call(path, { as, role }); return ["email", "phone"].filter((field) => data[field]); };
 		assert.deepEqual(await seen(1), []);
 		assert.deepEqual(await seen(101, "provider"), ["email", "phone"]);
-		assert.deepEqual(await seen(2, "admin"), ["email", "phone"]);
+		await db.query("UPDATE users SET role='admin',custom_id=$2 WHERE id=$1", [person(30), `ADM${"0".repeat(20)}`]);
+		require("../utils/cache").clear(); // person 30 may already be remembered as a customer
+		assert.deepEqual(await seen(30, "admin"), ["email", "phone"]);
+		assert.deepEqual(await seen(2, "admin"), [], "saying admin in a token is not enough");
 	});
 
 	await t.test("old delivered messages are cleared; failed and recent ones stay", async () => {

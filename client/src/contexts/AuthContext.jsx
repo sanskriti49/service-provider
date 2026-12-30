@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
 import { jwtDecode } from "jwt-decode";
 import api from "../api/axiosInstance";
+import { API_URL } from "../config";
 
 const AuthContext = createContext(null);
 
@@ -58,6 +59,10 @@ export function AuthProvider({ children }) {
 	}, []);
 
 	const logout = useCallback(() => {
+		const token = localStorage.getItem("token");
+		// Ends the session on the server too, so a copied token is worthless. "keepalive" lets
+		// it finish while the page changes, and signing out here never waits for it.
+		if (token) fetch(`${API_URL}/api/auth/logout`, { method: "POST", keepalive: true, headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
 		syncUser(null);
 	}, [syncUser]);
 

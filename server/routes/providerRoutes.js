@@ -4,6 +4,7 @@ const c = require("../controllers/providerController");
 const authenticate = require("../middleware/authMiddleware");
 const verifyToken = require("../middleware/verifyToken");
 const upload = require("../middleware/upload");
+const adminAudit = require("../middleware/adminAudit");
 const db = require("../config/db");
 
 const UUID_REGEX =
@@ -13,9 +14,7 @@ async function requireProviderOwnerOrAdmin(req, res, next) {
 	if (!req.user) {
 		return res.status(401).json({ error: "Unauthorized" });
 	}
-	if (req.user.role === "admin") {
-		return next();
-	}
+	if (req.user.role === "admin") return adminAudit(req, res, next);
 	const idOrCustomId = req.params.id;
 	if (!idOrCustomId) {
 		return res.status(400).json({ error: "Provider identifier required" });

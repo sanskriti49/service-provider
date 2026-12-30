@@ -43,7 +43,7 @@ export default function ChooseRole() {
 			if (data.token) login(data.token, data.user);
 			navigate(role === "provider" ? "/apply-now" : "/dashboard", { replace: true });
 		} catch (error) {
-			toast.error(error.response?.data?.message || "We couldn't save that. Please try again.");
+			toast.error(error.response?.data?.error || "We couldn't save that. Please try again.");
 			setSaving(null);
 		}
 	};

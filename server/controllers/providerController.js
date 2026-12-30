@@ -1,10 +1,10 @@
 require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
 const { activeBookingPredicate } = require("../utils/bookingLifecycle");
 const Joi = require("joi");
+const { deleteAccount } = require("../services/accountDeletion");
 const db = require("../config/db");
 const cache = require("../utils/cache");
 const { singleFlight } = require("../utils/singleFlight");
-const { hashIfPresent } = require("../utils/hash");
 const { getPriceDetails } = require("../utils/pricing");
 const kycStorage = require("../services/kycStorage");
 const { kycStatusSql } = require("../utils/kycStatus");
@@ -69,7 +69,6 @@ async function checkPostGisSupport(clientOrPool) {
 }
 
 const providerSchema = Joi.object({
-	password: Joi.string().min(8).max(72).optional(),
 	name: Joi.string().min(3).max(100).required(),
 	email: Joi.string().email().lowercase().required(),
 	phone: Joi.string()
@@ -92,7 +91,6 @@ const providerSchema = Joi.object({
 		.optional(),
 	price: Joi.number().min(0).optional(),
 	price_unit: Joi.string().optional().default("fixed"),
-	rating: Joi.number().min(0).max(5).optional(),
 	availability: Joi.array()
 		.items(
 			Joi.object({
@@ -113,14 +111,14 @@ const providerSchema = Joi.object({
 
 const providerUpdateSchema = Joi.object({
 	name: Joi.string().min(3).max(100).optional(),
-	email: Joi.string().email().optional(),
+	email: Joi.forbidden().messages({ "any.unknown": "Change your email in your settings, with a code" }),
 	phone: Joi.string()
 		.pattern(/^\+91 ?[6-9]\d{9}$/)
 		.message(
 			"Phone must be a valid Indian number (+91 followed by 10 digits starting with 6-9)",
 		)
 		.optional(),
-	password: Joi.string().min(6).optional(),
+	password: Joi.forbidden().messages({ "any.unknown": "Use Change password in your settings" }),
 	location: Joi.string().optional(),
 	lat: coordinateFields.lat.optional(),
 	lng: coordinateFields.lng.optional(),
@@ -130,7 +128,6 @@ const providerUpdateSchema = Joi.object({
 	service_id: Joi.string().uuid().optional(),
 	price: Joi.number().min(0).optional(),
 	price_unit: Joi.string().optional(),
-	rating: Joi.number().min(0).max(5).optional(),
 	availability: Joi.array().optional(),
 }).custom(pairedCoordinates);
 
@@ -206,7 +203,6 @@ async function createProvider(req, res, next) {
 		services: extraServices,
 		price,
 		price_unit,
-		rating,
 		availability,
 		location,
 		lat,
@@ -246,13 +242,13 @@ async function createProvider(req, res, next) {
 		// already offers a service, or that was reviewed, has really applied before.
 		const application = await client.query(
 			`INSERT INTO providers (
-                user_id, rating, availability, status,
+                user_id, availability, status,
                 kyc_doc_type, kyc_doc_number, kyc_doc_front, kyc_doc_back,
                 kyc_status, is_verified, kyc_submitted_at, kyc_version
             )
-            VALUES ($1,$2,$3,'pending',$4,$5,$6,$7,'pending',FALSE,NOW(),1)
+            VALUES ($1,$2,'pending',$3,$4,$5,$6,'pending',FALSE,NOW(),1)
             ON CONFLICT (user_id) DO UPDATE SET
-                rating = EXCLUDED.rating, availability = EXCLUDED.availability, status = 'pending',
+                availability = EXCLUDED.availability, status = 'pending',
                 kyc_doc_type = EXCLUDED.kyc_doc_type, kyc_doc_number = EXCLUDED.kyc_doc_number,
                 kyc_doc_front = EXCLUDED.kyc_doc_front, kyc_doc_back = EXCLUDED.kyc_doc_back,
                 kyc_status = 'pending', is_verified = FALSE, verification_badge = NULL, verified_at = NULL,
@@ -263,7 +259,6 @@ async function createProvider(req, res, next) {
             RETURNING user_id`,
 			[
 				userId,
-				rating ?? null,
 				JSON.stringify(availability ?? []),
 				kyc_doc_type || null,
 				kyc_doc_number || null,
@@ -600,7 +595,7 @@ async function getProviderById(req, res, next) {
              JOIN users u ON u.id = p.user_id
              LEFT JOIN provider_services ps ON ps.provider_id = u.id AND ps.is_visible = TRUE
              LEFT JOIN services s ON s.id=ps.service_id
-             WHERE u.id = $1 ${selectedService ? "AND (s.id::text=$2 OR s.slug=$2)" : ""}
+             WHERE u.id = $1 AND u.deleted_at IS NULL ${selectedService ? "AND (s.id::text=$2 OR s.slug=$2)" : ""}
              ORDER BY ps.created_at,ps.id LIMIT 1`,
 			selectedService ? [providerId,selectedService] : [providerId],
 		);
@@ -724,9 +719,7 @@ async function updateProvider(req, res, next) {
 	const id = req.params.id;
 	const {
 		name,
-		email,
 		phone,
-		password,
 		location,
 		lat,
 		lng,
@@ -736,7 +729,6 @@ async function updateProvider(req, res, next) {
 		service_id: bodyServiceId,
 		price,
 		price_unit,
-		rating,
 		availability,
 	} = value;
 
@@ -758,14 +750,12 @@ async function updateProvider(req, res, next) {
    const previous=await client.query("SELECT location FROM users WHERE id=$1",[providerId]);
    clearCoordinates=previous.rows.length>0 && location.trim()!==(previous.rows[0].location||"").trim();
   }
-  const hashed = await hashIfPresent(password);
 		await client.query(
 			`UPDATE users SET
-                name=COALESCE($1,name), email=COALESCE($2,email), password=COALESCE($3,password),
-                location=COALESCE($4,location), photo=COALESCE($5,photo), bio=COALESCE($6,bio), phone=COALESCE($7,phone),
-                lat=CASE WHEN $11 THEN NULL ELSE COALESCE($8,lat) END, lng=CASE WHEN $11 THEN NULL ELSE COALESCE($9,lng) END
-             WHERE id=$10`,
-			[name, email, hashed, location, photo, bio, phone, lat, lng, providerId, clearCoordinates],
+                name=COALESCE($1,name), location=COALESCE($2,location), photo=COALESCE($3,photo), bio=COALESCE($4,bio), phone=COALESCE($5,phone),
+                lat=CASE WHEN $9 THEN NULL ELSE COALESCE($6,lat) END, lng=CASE WHEN $9 THEN NULL ELSE COALESCE($7,lng) END
+             WHERE id=$8`,
+			[name, location, photo, bio, phone, lat, lng, providerId, clearCoordinates],
 		);
 
 		let serviceId = bodyServiceId ?? null;
@@ -1042,11 +1032,8 @@ async function deleteProvider(req, res, next) {
 			});
 		}
 
-		const r = await db.query("DELETE FROM providers WHERE user_id=$1", [
-			providerId,
-		]);
-		if (!r.rowCount)
-			return res.status(404).json({ error: "No provider found" });
+		// The same rules as deleting any account: not while a booking or a payout is open.
+		if (!await deleteAccount(providerId)) return res.status(404).json({ error: "No provider found" });
 		cache.delPattern("providers_");
 		res.json({ message: "Provider deleted successfully" });
 	} catch (err) {

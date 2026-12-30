@@ -15,6 +15,8 @@ import api from "../../api/axiosInstance";
 import { useAuth } from "../../contexts/AuthContext";
 import { Avatar } from "../../ui/kit";
 import ServiceBaseLocation from "../../ui/ServiceBaseLocation";
+import ChangeEmail from "../../ui/ChangeEmail";
+import SignedInDevices from "../../ui/SignedInDevices";
 import { validCoordinates } from "../../utils/serviceLocation";
 
 function normalizePhone(raw = "") {
@@ -157,7 +159,6 @@ export default function ProviderSettings() {
 	const phoneBoxRef = useRef(null);
 
 	const [name, setName] = useState(authUser?.name || "");
-	const [email, setEmail] = useState(authUser?.email || "");
 	const [phone, setPhone] = useState(
 		authUser?.phone ? normalizePhone(String(authUser.phone)) : "",
 	);
@@ -179,6 +180,7 @@ export default function ProviderSettings() {
 	});
 	const [pwdLoading, setPwdLoading] = useState(false);
 	const [pwdSaved, setPwdSaved] = useState(false);
+	const [devicesKey, setDevicesKey] = useState(0);
 
 	const [phrase, setPhrase] = useState("");
 	const [deleteOpen, setDeleteOpen] = useState(false);
@@ -244,7 +246,6 @@ export default function ProviderSettings() {
 	useEffect(() => {
 		if (!authUser || !Object.keys(authUser).length) return;
 		setName(authUser.name || "");
-		setEmail(authUser.email || "");
 		setPhone(authUser.phone ? normalizePhone(String(authUser.phone)) : "");
 		setBio(authUser.bio || "");
 		setPhoto(authUser.photo || "");
@@ -379,7 +380,6 @@ export default function ProviderSettings() {
 		try {
 			const formData = new FormData();
 			formData.append("name", name);
-			formData.append("email", email);
 			formData.append("phone", normalizedPhone);
 			formData.append("bio", bio);
 
@@ -419,13 +419,16 @@ export default function ProviderSettings() {
 		}
 		setPwdLoading(true);
 		try {
-			await api.post("/api/auth/update-password", {
+			const { data } = await api.post("/api/auth/update-password", {
 				currentPassword: pwd.current,
 				newPassword: pwd.next,
 			});
+			if (data.token) localStorage.setItem("token", data.token);
+			syncUser({ isGoogleUser: false });
+			setDevicesKey((n) => n + 1);
 			setPwd({ current: "", next: "", confirm: "" });
 			setPwdSaved(true);
-			toast.success("Password updated");
+			toast.success("Password updated. Your other devices were signed out.");
 			setTimeout(() => setPwdSaved(false), 3000);
 		} catch (err) {
 			toast.error(err.response?.data?.error || "Failed to update password");
@@ -521,7 +524,6 @@ export default function ProviderSettings() {
 						</div>
 					</div>
 
-					<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 						<div>
 							<Label htmlFor="ps-name">Full name</Label>
 							<TextInput
@@ -534,17 +536,6 @@ export default function ProviderSettings() {
 								onChange={(e) => setName(e.target.value)}
 							/>
 						</div>
-						<div>
-							<Label htmlFor="ps-email">Email address</Label>
-							<TextInput
-								id="ps-email"
-								type="email"
-								placeholder="you@example.com"
-								value={email}
-								onChange={(e) => setEmail(e.target.value)}
-							/>
-						</div>
-					</div>
 
 					<div
 						ref={phoneBoxRef}
@@ -714,6 +705,10 @@ export default function ProviderSettings() {
 				</form>
 			</Card>
 
+			<Card id="email" title="Email" subtitle="Where we send updates about your bookings. Customers don't see it.">
+				<ChangeEmail email={authUser?.email} onChanged={syncUser} />
+			</Card>
+
 			<Card
 				id="password"
 				title="Change password"
@@ -777,14 +772,18 @@ export default function ProviderSettings() {
 				</form>
 			</Card>
 
+			<Card id="devices" title="Your devices" subtitle="Sign out anything you don't recognise, then change your password.">
+				<SignedInDevices key={devicesKey} />
+			</Card>
+
 			<Card
 				id="danger"
 				title="Delete account"
 				subtitle="This can't be undone."
 			>
 				<p className="mb-5 text-ink-2">
-					Deleting your account permanently removes your provider profile,
-					services, hours and all associated data.
+					This removes your profile, services, hours and documents for good. Past
+					bookings and payments stay on record without your name.
 				</p>
 				{!deleteOpen ? (
 					<button

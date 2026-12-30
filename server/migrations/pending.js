@@ -11,6 +11,7 @@ const files = [
 	"20261230_booking_lifecycle.sql",
 	"20261231_booking_actor_text.sql",
 	"20261231_kyc_defaults.sql",
+	"20270101_account_security.sql",
 ];
 
 const migrations = files.map((file) => {
@@ -20,6 +21,7 @@ const migrations = files.map((file) => {
 
 const lifecycleSchema = migrations.filter(({ name }) => /_booking_(lifecycle|actor_text)$/.test(name)).map(({ sql }) => sql).join("\n");
 const kycDefaultsSchema = migrations.find(({ name }) => name === "20261231_kyc_defaults").sql;
+const accountSecuritySchema = migrations.find(({ name }) => name === "20270101_account_security").sql;
 
 // What each migration must have left behind, as [table, column, type, default].
 // Type and default are checked only where given.
@@ -30,6 +32,7 @@ const requirements = {
 	"20261230_booking_lifecycle": [["bookings", "otp_locked_until"], ["booking_events", "kind"], ["booking_reminders", "kind"]],
 	"20261231_booking_actor_text": [["bookings", "action_by", "varchar"]],
 	"20261231_kyc_defaults": [["providers", "is_verified", "bool", "false"], ["providers", "kyc_status", "varchar", "'pending'::character varying"]],
+	"20270101_account_security": [["user_sessions", "revoked_at"], ["users", "tokens_valid_after"], ["users", "email_verified_at"], ["users", "deleted_at"], ["admin_audit_log", "finished_at"]],
 };
 
 /** Read-only. Names the migrations this code needs that the database does not have. */
@@ -82,4 +85,4 @@ async function applyPending(db, { log = console.log } = {}) {
 	}
 }
 
-module.exports = { migrations, lifecycleSchema, kycDefaultsSchema, pendingMigrations, applyPending };
+module.exports = { migrations, lifecycleSchema, kycDefaultsSchema, accountSecuritySchema, pendingMigrations, applyPending };

@@ -8,6 +8,8 @@ import api from "../../api/axiosInstance";
 import { useAuth } from "../../contexts/AuthContext";
 import ConfirmDialog from "../../ui/ConfirmDialog";
 import Logo from "../../ui/Logo";
+import ChangeEmail from "../../ui/ChangeEmail";
+import SignedInDevices from "../../ui/SignedInDevices";
 
 
 const readStoredUser = () => {
@@ -150,20 +152,15 @@ function Actions({
 
 export default function CustomerSettings() {
 	const navigate = useNavigate();
-	const { logout } = useAuth();
+	const { logout, syncUser } = useAuth();
 
 	const [user, setUser] = useState(readStoredUser);
-	const [busy, setBusy] = useState(null); // "personal" | "email" | "location" | "password"
+	const [busy, setBusy] = useState(null); // "personal" | "location" | "password"
 	const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
 	// Personal
 	const [name, setName] = useState(user.name || "");
 	const [phone, setPhone] = useState(user.phone ? String(user.phone) : "");
-
-	// Email change: view -> enter -> verify
-	const [emailStep, setEmailStep] = useState("view");
-	const [newEmail, setNewEmail] = useState("");
-	const [otp, setOtp] = useState("");
 
 	// Location
 	const [locationText, setLocationText] = useState(user.location || "");
@@ -176,7 +173,7 @@ export default function CustomerSettings() {
 	const [newPassword, setNewPassword] = useState("");
 	const [confirmPassword, setConfirmPassword] = useState("");
 
-	const [photoBroken, setPhotoBroken] = useState(false);
+	const [devicesKey, setDevicesKey] = useState(0);
 
 	const syncFields = (u) => {
 		setName(u.name || "");
@@ -329,54 +326,11 @@ export default function CustomerSettings() {
 	};
 
 
-	const cancelEmailChange = () => {
-		setEmailStep("view");
-		setNewEmail("");
-		setOtp("");
+	const keepUser = (changes) => {
+		const updated = { ...user, ...changes };
+		setUser(updated);
+		syncUser(updated);
 	};
-
-	const sendCode = async () => {
-		const value = newEmail.trim();
-		if (!/^\S+@\S+\.\S+$/.test(value))
-			return toast.error("Enter a valid email");
-		if (value === user.email) return toast.error("That's already your email");
-		setBusy("email");
-		try {
-			await api.post(
-				"/api/auth/request-email-change",
-				{ newEmail: value },
-				authHeaders(),
-			);
-			setEmailStep("verify");
-			toast.success(`Code sent to ${value}`);
-		} catch (err) {
-			toast.error(err.response?.data?.error || "Couldn't send the code");
-		} finally {
-			setBusy(null);
-		}
-	};
-
-	const verifyEmail = async () => {
-		const value = newEmail.trim();
-		setBusy("email");
-		try {
-			await api.post(
-				"/api/auth/verify-email-change",
-				{ email: value, otp: otp.trim() },
-				authHeaders(),
-			);
-			const updated = { ...user, email: value };
-			localStorage.setItem("user", JSON.stringify(updated));
-			setUser(updated);
-			cancelEmailChange();
-			toast.success("Email updated");
-		} catch (err) {
-			toast.error(err.response?.data?.error || "That code didn't work");
-		} finally {
-			setBusy(null);
-		}
-	};
-
 
 	const isGoogle = Boolean(user.isGoogleUser);
 	const tooShort = newPassword.length > 0 && newPassword.length < 8;
@@ -390,12 +344,11 @@ export default function CustomerSettings() {
 	const updatePassword = async () => {
 		setBusy("password");
 		try {
-			await api.post(
-				"/api/auth/update-password",
-				{ currentPassword, newPassword },
-				authHeaders(),
-			);
-			toast.success("Password updated");
+			const { data } = await api.post("/api/auth/update-password", { currentPassword, newPassword });
+			if (data.token) localStorage.setItem("token", data.token);
+			keepUser({ isGoogleUser: false });
+			setDevicesKey((n) => n + 1);
+			toast.success("Password updated. Your other devices were signed out.");
 			setCurrentPassword("");
 			setNewPassword("");
 			setConfirmPassword("");
@@ -518,93 +471,7 @@ export default function CustomerSettings() {
 							title="Email"
 							description="We send booking updates and receipts here."
 						>
-							{emailStep === "view" ? (
-								<div className="flex items-center justify-between gap-4">
-									<p className="text-sm text-ink truncate">
-										{user.email || "No email on file"}
-									</p>
-									<button
-										type="button"
-										onClick={() => setEmailStep("enter")}
-										className={`shrink-0 h-9 px-4 rounded-lg border border-line-2 text-sm ${ghostBtn}`}
-									>
-										Change email
-									</button>
-								</div>
-							) : (
-								<div>
-									<div className="space-y-4">
-										<Field id="st-new-email" label="New email address">
-											<input
-												id="st-new-email"
-												type="email"
-												autoFocus
-												value={newEmail}
-												onChange={(e) => setNewEmail(e.target.value)}
-												disabled={emailStep === "verify"}
-												autoComplete="email"
-												className={inputCls}
-											/>
-										</Field>
-										{emailStep === "verify" && (
-											<Field
-												id="st-otp"
-												label="Verification code"
-												hint={`Enter the code we sent to ${newEmail.trim()}.`}
-											>
-												<input
-													id="st-otp"
-													type="text"
-													inputMode="numeric"
-													autoComplete="one-time-code"
-													autoFocus
-													value={otp}
-													onChange={(e) => setOtp(e.target.value)}
-													className={`${inputCls} font-mono tracking-[0.3em]`}
-												/>
-											</Field>
-										)}
-									</div>
-									<div className="mt-6 flex items-center gap-2">
-										{emailStep === "enter" ? (
-											<button
-												type="button"
-												onClick={sendCode}
-												disabled={busy === "email" || !newEmail.trim()}
-												className={`min-h-11 min-w-[7.5rem] px-5 inline-flex items-center justify-center rounded-full text-sm ${primaryBtn}`}
-											>
-												{busy === "email" ? <Spinner /> : "Send code"}
-											</button>
-										) : (
-											<>
-												<button
-													type="button"
-													onClick={verifyEmail}
-													disabled={busy === "email" || !otp.trim()}
-													className={`min-h-11 min-w-[7.5rem] px-5 inline-flex items-center justify-center rounded-full text-sm ${primaryBtn}`}
-												>
-													{busy === "email" ? <Spinner /> : "Update email"}
-												</button>
-												<button
-													type="button"
-													onClick={sendCode}
-													disabled={busy === "email"}
-													className={`h-10 px-4 rounded-lg text-sm ${ghostBtn}`}
-												>
-													Resend code
-												</button>
-											</>
-										)}
-										<button
-											type="button"
-											onClick={cancelEmailChange}
-											className={`h-10 px-4 rounded-lg text-sm ${ghostBtn}`}
-										>
-											Cancel
-										</button>
-									</div>
-								</div>
-							)}
+							<ChangeEmail email={user.email} onChanged={keepUser} />
 						</Section>
 
 						{/* Location */}
@@ -710,6 +577,13 @@ export default function CustomerSettings() {
 								onSave={updatePassword}
 								saveLabel={isGoogle ? "Set password" : "Update password"}
 							/>
+						</Section>
+
+						<Section
+							title="Your devices"
+							description="Sign out anything you don't recognise, then change your password."
+						>
+							<SignedInDevices key={devicesKey} />
 						</Section>
 
 						{/* Sign out */}

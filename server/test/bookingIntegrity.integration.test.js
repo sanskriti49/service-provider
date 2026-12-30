@@ -57,6 +57,8 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 	const locationMigration = fs.readFileSync(path.join(__dirname,"../migrations/20261014_booking_search_radius.sql"),"utf8").replaceAll("public.",`${schema}.`);
 	await pool.query(locationMigration); await pool.query(locationMigration);
 	assert.deepEqual((await pool.query("SELECT tgname,tgenabled,pg_get_triggerdef(oid) AS definition FROM pg_trigger WHERE tgname IN ('fixture_user_sync','fixture_booking_sync') ORDER BY tgname")).rows,triggerDefinitions);
+	// The token check reads people from the real database module, which this file never connects.
+	const signIn=({id,role})=>require("../utils/cache").set(`auth_user:${id}`,{id,role},60000);
 	const customer=randomUUID(), other=randomUUID(), provider=randomUUID(), service=randomUUID();
 	for (const [id,role] of [[customer,"customer"],[other,"customer"],[provider,"provider"]]) await pool.query("INSERT INTO users(id,name,email,password,role,custom_id,lat,lng) VALUES($1,'Test',$2,'unused',$3,$4,12,77)", [id,`${id}@example.com`,role,`${role === "provider" ? "SRV" : "CUS"}${id.replaceAll("-", "").slice(0,20).toUpperCase()}`]);
 	await pool.query("UPDATE users SET location='Confirmed fixture base' WHERE id=$1",[provider]);
@@ -249,6 +251,7 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 		try {
 			const b=(await pool.query("SELECT * FROM bookings WHERE payment_method='cod' AND status='pending' LIMIT 1")).rows[0];
 			const request=async(user,route,method="GET",body)=>{
+				signIn(user);
 				const response=await fetch(`http://127.0.0.1:${server.address().port}/api/bookings/${route}`,{method,headers:{Authorization:`Bearer ${jwt.sign(user,process.env.JWT_SECRET,{expiresIn:"1h"})}`,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
 				return {status:response.status,data:await response.json()};
 			};
@@ -496,6 +499,7 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 		const server = http.createServer(app);
 		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const rounds = [];
+		signIn(actor);
 		try {
 			for (const [method, date] of [["cod", "2040-03-01"], ["online", "2040-03-02"]]) {
 				const start = performance.now();

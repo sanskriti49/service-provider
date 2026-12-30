@@ -2,7 +2,8 @@ require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
 const { coordinateFields, pairedCoordinates, validCoordinates } = require("../utils/location");
 const cache = require("../utils/cache");
 const db = require("../config/db");
-const { hashIfPresent } = require("../utils/hash");
+const { passwordRule, hashPassword } = require("../utils/passwordPolicy");
+const { deleteAccount } = require("../services/accountDeletion");
 const Joi = require("joi");
 const { customAlphabet } = require("nanoid");
 const { normalizeEmail } = require("../utils/normalizeEmail");
@@ -24,8 +25,8 @@ const userSchema = Joi.object({
 			"Phone must be a valid Indian number (+91 followed by 10 digits starting with 6-9)",
 		)
 		.required(),
-	password: Joi.string().min(6).required(),
-	role: Joi.string().valid("customer", "provider"),
+	password: passwordRule,
+	role: Joi.string().valid("customer", "provider").required(),
 	location: Joi.string().optional(),
 	address: Joi.string().optional(),
 	lat: coordinateFields.lat.allow(null).optional(),
@@ -43,7 +44,7 @@ const userUpdateSchema = Joi.object({
 			"Phone must be a valid Indian number (+91 followed by 10 digits starting with 6-9)",
 		)
 		.optional(),
-	password: Joi.string().min(6).optional(),
+	password: Joi.forbidden().messages({ "any.unknown": "Use Change password in your settings" }),
 
 	location: Joi.string().allow("").optional(),
 	address: Joi.string().allow("").optional(),
@@ -72,7 +73,7 @@ async function createUser(req, res, next) {
 	const cleanEmail = normalizeEmail(email);
 	try {
 		const customId = generateCustomId(role);
-		const hashed = await hashIfPresent(password);
+		const hashed = await hashPassword(password);
 
 		const result = await db.query(
 			`INSERT INTO users(name, email, phone, role, custom_id, password, location, photo, bio, lat, lng)
@@ -114,7 +115,7 @@ async function getUsers(req, res, next) {
 		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
 		const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
 		const result = await db.query(
-			`SELECT id,name,email,phone,role,custom_id,photo,bio,location,lat,lng,created_at FROM users
+			`SELECT id,name,email,phone,role,custom_id,photo,bio,location,lat,lng,created_at FROM users WHERE deleted_at IS NULL
 			 ORDER BY created_at DESC, id LIMIT $1 OFFSET $2`,
 			[limit, (page - 1) * limit],
 		);
@@ -130,7 +131,7 @@ async function getUserByCustomId(req, res, next) {
 
 		const result = await db.query(
 			`SELECT id, name, email,phone, role, custom_id, photo, bio, location, lat, lng, created_at
-            FROM users WHERE custom_id=$1`,
+            FROM users WHERE custom_id=$1 AND deleted_at IS NULL`,
 			[custom_id],
 		);
 		if (result.rows.length === 0) {
@@ -155,7 +156,13 @@ async function updateUser(req, res, next) {
 	}
 
 	const id = req.params.id;
-	let updates = { ...value };
+	const { email, ...updates } = value;
+	// Settings forms send the whole profile, so an unchanged address is fine. A new one has to
+	// be proved with a code first, or a borrowed session would be enough to take the account.
+	if (email) {
+		const { rows: [current] } = await db.query("SELECT email FROM users WHERE id = $1", [id]);
+		if (current && normalizeEmail(email) !== current.email) return res.status(400).json({ error: "To change your email, confirm the new address with a code first." });
+	}
 
 	if (req.file) {
 		try {
@@ -195,10 +202,6 @@ async function updateUser(req, res, next) {
    const previous=current.rows[0];
    if(previous && ((updates.location !== undefined && updates.location.trim()!==(previous.location||"").trim()) || (updates.address !== undefined && updates.address.trim()!==(previous.address||"").trim()))) {updates.lat=null;updates.lng=null;}
   }
-
-		if (updates.password) {
-			updates.password = await hashIfPresent(updates.password);
-		}
 
 		const fields = [];
 		const values = [];
@@ -242,21 +245,10 @@ async function updateUser(req, res, next) {
 	}
 }
 
-async function deleteUser(req, res, next) {
-	try {
-		const id = req.params.id;
-
-		const result = await db.query(`DELETE FROM users WHERE id=$1`, [id]);
-		if (typeof cache.del === "function") cache.del(`auth_user:${id}`);
-		if (typeof cache.delPattern === "function") cache.delPattern("providers_");
-
-		if (result.rowCount === 0)
-			return res.status(404).json({ error: "User not found" });
-
-		res.json({ message: "User deleted successfully" });
-	} catch (err) {
-		next(err);
-	}
+async function deleteUser(req, res) {
+	if (!await deleteAccount(req.params.id)) return res.status(404).json({ error: "User not found" });
+	cache.delPattern("providers_");
+	res.json({ message: "User deleted successfully" });
 }
 
 module.exports = {

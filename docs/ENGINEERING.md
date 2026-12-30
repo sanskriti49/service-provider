@@ -161,10 +161,11 @@ speed: measured rates depend on the machine and say nothing about production cap
   leave an unused gateway order; it does not create a confirmed booking. A client
   that sends an `Idempotency-Key` gets the same booking back after a lost response.
 - New-booking, status and reminder messages enter a transactional outbox with the
-  change they describe. Redis-backed BullMQ retries can repeat delivery;
-  in-memory jobs disappear on restart. No separate durable application DLQ exists.
+  change they describe. Redis-backed BullMQ retries can repeat delivery.
+  Messages that run out of attempts stay in the outbox until someone replays them.
 - Local tests do not prove distributed deployment health or production capacity.
 - Existing historical constraints marked `NOT VALID` need an explicit data audit.
 
-See [state machine](STATE_MACHINE.md), [operations](OPERATIONS.md), and
+For questions and answers across the whole backend, see the
+[backend interview guide](BACKEND_INTERVIEW.md). See also [state machine](STATE_MACHINE.md), [operations](OPERATIONS.md), and
 [integrity migration details](BOOKING_INTEGRITY.md).

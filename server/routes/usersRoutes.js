@@ -2,8 +2,9 @@ const express = require("express");
 const router = express.Router();
 const usersController = require("../controllers/usersController");
 const upload = require("../middleware/upload");
+const { uuidParam } = require("../utils/params");
 const authMiddleware = require("../middleware/authMiddleware");
-const { authLimiter } = require("../middleware/rateLimiter");
+const adminAudit = require("../middleware/adminAudit");
 
 function requireSelfOrAdmin(req, res, next) {
 	if (!req.user) {
@@ -24,7 +25,8 @@ function requireAdmin(req, res, next) {
 	next();
 }
 
-router.post("/", authLimiter, usersController.createUser);
+// People sign up through /api/auth/register, which checks for bots. This is for administrators.
+router.post("/", authMiddleware, requireAdmin, adminAudit, usersController.createUser);
 router.get("/", authMiddleware, requireAdmin, usersController.getUsers);
 
 const accountController = require("../controllers/accountController");
@@ -43,17 +45,20 @@ router.delete("/payment-methods/:id", authMiddleware, accountController.deletePa
 router.patch("/payment-methods/:id/default", authMiddleware, accountController.setDefaultPaymentMethod);
 
 router.get("/:custom_id", authMiddleware, usersController.getUserByCustomId);
+router.param("id", (req, res, next, id) => (/addresses|payment-methods/.test(req.path) ? next() : uuidParam(req, res, next, id)));
 router.put(
 	"/:id",
 	authMiddleware,
 	requireSelfOrAdmin,
 	upload.single("photo"),
+	adminAudit,
 	usersController.updateUser,
 );
 router.delete(
 	"/:id",
 	authMiddleware,
 	requireSelfOrAdmin,
+	adminAudit,
 	usersController.deleteUser,
 );
 

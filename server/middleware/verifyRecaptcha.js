@@ -7,12 +7,11 @@ const verifyRecaptcha = async (req, res, next) => {
 		if (!captchaToken) {
 			return res.status(400).json({ error: "Please verify you are human" });
 		}
-		const ip = req.headers["x-forwarded-for"] || req.socket.remoteAddress;
 
 		const formData = new URLSearchParams();
 		formData.append("secret", process.env.TURNSTILE_SECRET_KEY);
 		formData.append("response", captchaToken);
-		formData.append("remoteip", ip);
+		formData.append("remoteip", req.ip); // through "trust proxy"; the raw header can say anything
 
 		const response = await axios.post(
 			"https://challenges.cloudflare.com/turnstile/v0/siteverify",

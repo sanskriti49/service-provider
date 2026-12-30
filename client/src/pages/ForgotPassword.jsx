@@ -17,8 +17,8 @@ const ForgotPassword = () => {
 		setLoading(true);
 
 		try {
-			await api.post("/api/auth/forgot-password", { email });
-			setMessage("Email sent! Check your inbox for the reset link.");
+			const { data } = await api.post("/api/auth/forgot-password", { email });
+			setMessage(data.message);
 		} catch (err) {
 			setError(err.response?.data?.error || "Failed to send email");
 		} finally {

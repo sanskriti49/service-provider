@@ -1,4 +1,5 @@
 require("dotenv").config();
+require("./config/environment").checkEnvironment();
 const http = require("http");
 const path = require("path");
 const express = require("express");
@@ -86,6 +87,7 @@ const corsOptions = {
 		"X-Total-Pages",
 		"X-Has-More",
 		"Retry-After",
+		"X-Request-Id",
 		"Idempotency-Key",
 		"idempotency-key",
 	],
@@ -103,6 +105,7 @@ app.use(
 	}),
 );
 app.disable("x-powered-by");
+app.use(require("./middleware/requestLog"));
 app.use(compression());
 app.use(cors(corsOptions));
 
@@ -164,6 +167,7 @@ app.use("/api/reviews", reviewRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/support", supportRoutes);
+app.use("/api", require("./routes/docsRoutes"));
 
 // Mock S3 direct upload endpoint for local zero-config offline development & testing
 if (process.env.NODE_ENV !== "production") app.put("/api/providers/mock-s3-upload", express.raw({ type: "*/*", limit: "10mb" }), (req, res) => {
@@ -179,8 +183,10 @@ app.get("/", (req, res) => {
 	res.send("Backend running..");
 });
 
-// Prometheus Cloud Metrics Scraping Endpoint
+// Prometheus reads this. On a live site it needs METRICS_TOKEN; without it there is nothing here.
+const opsAccess = require("./utils/opsAccess");
 app.get("/metrics", async (req, res) => {
+	if (!opsAccess(req)) return res.status(404).end();
 	try {
 		res.set("Content-Type", register.contentType);
 		res.end(await register.metrics());
@@ -190,7 +196,7 @@ app.get("/metrics", async (req, res) => {
 });
 
 app.use("/health", require("./routes/healthRoutes").createHealthRouter({
-    db, eventQueue, updatePoolMetrics, getCircuitBreakerStatus, pendingMigrations,
+    db, eventQueue, updatePoolMetrics, getCircuitBreakerStatus, pendingMigrations, mayInspect: opsAccess,
 }));
 
 app.use(errorHandler);

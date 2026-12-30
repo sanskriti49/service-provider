@@ -37,6 +37,7 @@ function pageOf(req) {
 	return [limit, (Math.max(1, parseInt(req.query.page, 10) || 1) - 1) * limit];
 }
 
+router.param("booking_id", require("../utils/params").uuidParam);
 router.post("/", bookingLimiter, authMiddleware, allowRoles("customer"), createBooking);
 router.post("/verify-payment", authMiddleware, verifyPayment);
 router.post("/webhook", handleRazorpayWebhook);
@@ -168,7 +169,7 @@ router.post(
 
 router.get("/:booking_id/timeline", authMiddleware, getBookingTimeline);
 
-router.put("/:booking_id/status", authMiddleware, updateBookingStatus);
+router.put("/:booking_id/status", authMiddleware, require("../middleware/adminAudit"), updateBookingStatus);
 
 router.get("/:booking_id", authMiddleware, async (req, res) => {
 	try {

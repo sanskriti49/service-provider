@@ -1,5 +1,5 @@
 const { Server } = require("socket.io");
-const { sessionUser } = require("./sessionUser");
+const { readSession } = require("../services/sessions");
 const chat = require("./chatService");
 
 let io = null;
@@ -48,11 +48,13 @@ function initSocket(httpServer, corsOptions) {
 
 		try {
 			// After a restart everyone reconnects at once; the shared lookup keeps that cheap.
-			const session = await sessionUser(token);
+			const session = await readSession(token);
 			if (!session) return next(new Error("Invalid token"));
 			socket.userId = chat.uuid(session.user.id, "userId");
 			socket.userRole = session.user.role;
 			socket.tokenExpiresAt = session.expiresAt;
+			// Lets services/sessions.js close this connection when the session is ended.
+			socket.sessionRoom = session.sessionId ? `session_${session.sessionId}` : `legacy_${session.user.id}`;
 			next();
 		} catch (err) {
 			// Not the token's fault, and the client signs people out over "token" errors.
@@ -63,7 +65,7 @@ function initSocket(httpServer, corsOptions) {
 
 	io.on("connection", (socket) => {
 		const userRoom = `user_${socket.userId}`;
-		socket.join(userRoom);
+		socket.join([userRoom, socket.sessionRoom]);
 
 		// Expired sessions must also stop receiving private pushes, not just sending.
 		let expiryTimer;

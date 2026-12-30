@@ -14,6 +14,8 @@ function requireAdmin(req, res, next) {
 
 router.use(authMiddleware);
 router.use(requireAdmin);
+router.use(require("../middleware/adminAudit"));
+router.get("/audit", adminController.getAuditLog);
 
 // Overview & Analytics
 router.get("/overview", adminController.getOverviewStats);

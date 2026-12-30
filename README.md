@@ -2,7 +2,7 @@
 
 [![Deployed Link](https://img.shields.io/badge/Live-Demo-brightgreen?style=for-the-badge&logo=vercel)](https://taskgenieee.vercel.app/)
 [![Repository](https://img.shields.io/badge/GitHub-Repository-blue?style=for-the-badge&logo=github)](https://github.com/sanskriti49/service-provider)
-[![Node.js](https://img.shields.io/badge/Node.js-18+-green?style=flat&logo=node.js)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/Node.js-22+-green?style=flat&logo=node.js)](https://nodejs.org)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-blue?style=flat&logo=postgresql)](https://postgresql.org)
 [![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat&logo=docker)](https://docker.com)
 [![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC?style=flat&logo=terraform)](https://terraform.io)
@@ -14,7 +14,11 @@ row locks and an exclusion constraint; Redis provides optional early admission.
 Payment capture and refund intents remain in PostgreSQL for reconciliation.
 Socket.IO chat persists messages before best-effort live delivery. PostGIS provider
 discovery, BullMQ workers, rate limiting, circuit breakers and Prometheus metrics
-support the application; in-memory queue fallback is volatile.
+support the application. Messages wait in a PostgreSQL outbox when Redis is down.
+
+**Start here:** the [backend interview guide](docs/BACKEND_INTERVIEW.md) explains each design
+decision, why it was made, where the code is and where it stops. The running API documents
+itself at `/api/docs`.
 
 ---
 
@@ -91,7 +95,7 @@ flowchart TD
 
 - Migrated asynchronous workload processing from an in-memory queue to **BullMQ on Redis** with persistent job storage, worker concurrency limits, and distributed locking.
 - Employs **exponential backoff retries** (up to 3 attempts) and retains failed BullMQ jobs for inspection and emits failure events.
-- Features **resilient dual-mode fallback**: automatically degrades to an in-memory worker queue if Redis is temporarily unreachable, with reduced durability during fallback.
+- Every message is first saved in a **transactional outbox** with the change it describes. If Redis is unreachable it waits in PostgreSQL and is delivered later.
 - Offloads slow transactional email (Nodemailer) and push notifications, reducing synchronous request work; latency requires benchmarking.
 
 ### 2. 📍 PostGIS Geospatial Proximity Matching
@@ -103,17 +107,19 @@ flowchart TD
 ### 3. 🔒 Booking Concurrency and Payment Integrity
 
 - **Tier 1 (Redis Edge Lock):** Employs the **single-Redis lock pattern** (`SET lock:slot <token> PX 15000 NX`) with atomic Lua script releasing. Under concurrent booking spikes, conflicting requests fail fast with HTTP 409 before entering the booking transaction.
-- **Tier 2 (PostgreSQL ACID Isolation):** Uses row-level locks (`SELECT ... FOR UPDATE`) inside atomic database transactions (`BEGIN ... COMMIT`) during the final slot allocation and transit buffer verification.
+- **Tier 2 (PostgreSQL advisory lock):** One transaction at a time decides about a provider's day, so checking a slot and taking it is one step. A row lock can't do this: there is no row yet.
+- **Tier 3 (exclusion constraint):** PostgreSQL itself refuses overlapping active bookings, whoever writes them.
 
 ### 4. 🛡️ API Rate Limiting & Circuit Breakers (Chaos Resilience)
 
 - **Tiered Rate Limiting (`express-rate-limit` + `rate-limit-redis`):** Global limiter (600 req / 15 min per signed-in person, 1500 per address for visitors), sensitive authentication limiter (15 req / 15 min on login, registration, password reset, and OTP verification), and booking limiter (25 req / 5 min).
-- **Opossum Circuit Breakers:** Wraps external third-party I/O (Razorpay payment order creation, Nodemailer SMTP delivery) with circuit breakers. When downstream services fail or time out, the circuit trips to `OPEN`, immediately failing fast without exhausting thread pools or hanging customer requests.
+- **Opossum Circuit Breakers:** Wraps external third-party I/O (Razorpay payment order creation, Nodemailer SMTP delivery) with circuit breakers. When downstream services fail or time out, the circuit trips to `OPEN`, immediately failing fast without tying up connections or hanging customer requests.
 
 ### 5. 📊 Database Connection Pooling Safeguards & SRE Observability
 
 - **PgBouncer-Compatible Pool Tuning:** Configured connection recycling (`maxUses: 7500`), fast client timeouts (`connectionTimeoutMillis: 5000`), and idle connection pruning (`idleTimeoutMillis: 30000`) to prevent pool starvation.
-- **Prometheus Metrics (`/metrics`)**: Exposes custom duration histograms (`taskgenie_http_request_duration_seconds`), booking counters (`taskgenie_bookings_total`), database pool saturation gauges (`taskgenie_db_pool_total`, `taskgenie_db_pool_idle`, `taskgenie_db_pool_waiting`), and circuit breaker state gauges.
+- **Prometheus Metrics (`/metrics`, needs `METRICS_TOKEN` in production)**: Exposes custom duration histograms (`taskgenie_http_request_duration_seconds`), booking counters (`taskgenie_bookings_total`), database pool saturation gauges (`taskgenie_db_pool_total`, `taskgenie_db_pool_idle`, `taskgenie_db_pool_waiting`), and circuit breaker state gauges.
+- **Request tracing**: every response has an `X-Request-Id`, and every log line and audit entry of that request carries it (`pino`, `AsyncLocalStorage`).
 - **Container Probes**: Kubernetes/ECS-ready `/health/live` (process health & memory) and `/health/ready` (active PostgreSQL pool & queue health checks).
 
 ### 6. 🏗️ Infrastructure as Code (IaC) & Docker
@@ -164,7 +170,7 @@ service-provider/
 
 ### Prerequisites
 
-- **Node.js**: v18+
+- **Node.js**: v22+
 - **PostgreSQL**: v14+ (Local instance or Cloud: NeonDB / Supabase)
 - **Razorpay Account**: Test API Keys
 
@@ -189,10 +195,15 @@ PORT=5000
 DATABASE_URL=postgresql://postgres:password@localhost:5432/taskgenie
 RAZORPAY_KEY_ID=your_razorpay_key_id
 RAZORPAY_KEY_SECRET=your_razorpay_key_secret
-JWT_SECRET=your_secure_jwt_secret
+JWT_SECRET=   # openssl rand -hex 32
+DB_SSL_MODE=disable
 ```
 
-Run test suite:
+Create the tables, then run the tests:
+
+```bash
+npm run migrate
+```
 
 ```bash
 npm test
@@ -209,13 +220,14 @@ npm run dev
 To spin up the entire cloud architecture locally (API + Postgres + Redis + LocalStack + Prometheus):
 
 ```bash
-docker-compose up --build
+JWT_SECRET=$(openssl rand -hex 32) docker compose up --build
 ```
 
 Access:
 
 - **API**: `http://localhost:5000`
-- **Prometheus Metrics**: `http://localhost:5000/metrics`
+- **API docs**: `http://localhost:5000/api/docs`
+- **Prometheus Metrics**: `http://localhost:5000/metrics` (with the token in `prometheus.yml`)
 - **Liveness Probe**: `http://localhost:5000/health/live`
 - **Readiness Probe**: `http://localhost:5000/health/ready`
 - **Prometheus Dashboard**: `http://localhost:9090`
@@ -225,7 +237,9 @@ Access:
 ## 🛡️ Security Best Practices
 
 - **Parameterized SQL Queries**: Parameterized values in the implemented query paths.
-- **Stateless Authentication**: Signed JWT tokens with strict expiration.
+- **Revocable sessions**: signed tokens point at a server-side session, so signing out, changing a password or deleting an account takes effect everywhere. People can see their devices and end them.
+- **Account takeover**: a stolen session can't change the email or password, reset links work once, and codes survive a burst of parallel guesses.
+- **Admin audit trail**: append-only, written before the action runs.
 - **Cryptographic Verification**: HMAC-SHA256 signature verification for payment webhooks.
 - **Least-Privilege IAM**: Granular policies restricting cloud storage and queue permissions.
 

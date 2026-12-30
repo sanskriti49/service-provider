@@ -3,6 +3,9 @@ const { fakerEN_IN: faker } = require("@faker-js/faker");
 const db = require("../config/db");
 const { getPriceDetails } = require("../utils/pricing");
 const { hashIfPresent } = require("../utils/hash");
+// Demo accounts can only be signed in to if you choose a password for them. This repository
+// is public, so a password written here would open them on any site seeded with it.
+const { SEED_PASSWORD } = process.env;
 const { customAlphabet } = require("nanoid");
 const {
 	generateMasterSchedule,
@@ -160,7 +163,7 @@ const seedData = async () => {
 			const email = faker.internet
 				.email({ firstName, lastName, provider: "gmail.com" })
 				.toLowerCase();
-			const password = await hashIfPresent("password123");
+			const password = SEED_PASSWORD ? await hashIfPresent(SEED_PASSWORD) : "!";
 			const photo = getGenderMatchedPhoto(sex, i + 1);
 			const bio = generateProfessionalBio(dbService.name, dbService.slug);
 			const cityObj = faker.helpers.arrayElement(indianCities);

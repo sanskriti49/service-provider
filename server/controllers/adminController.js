@@ -692,6 +692,18 @@ async function updateSettings(req, res, next) {
 }
 
 
+// Newest first. The cursor is the last id seen, so rows added meanwhile can't shift a page.
+async function getAuditLog(req, res) {
+	const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+	const before = /^\d{1,18}$/.test(req.query.before || "") ? req.query.before : null;
+	const { rows } = await db.query(
+		`SELECT a.id, a.actor_id, u.name AS actor_name, a.method, a.path, a.payload, a.request_id, a.status_code, a.created_at
+		 FROM admin_audit_log a LEFT JOIN users u ON u.id = a.actor_id
+		 WHERE $1::bigint IS NULL OR a.id < $1 ORDER BY a.id DESC LIMIT $2`, [before, limit + 1]);
+	const entries = rows.slice(0, limit);
+	res.json({ entries, next_cursor: rows.length > limit ? entries.at(-1).id : null });
+}
+
 async function getAdmins(req, res, next) {
 	try {
 		const resUsers = await db.query(
@@ -1681,6 +1693,7 @@ module.exports = {
 	updateSettings,
 	formatHourLabel,
 	getAdmins,
+	getAuditLog,
 	getSupportTickets,
 	getSupportTicketById,
 	assignSupportTicket,

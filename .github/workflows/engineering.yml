@@ -74,7 +74,7 @@ jobs:
       - name: Unit tests and frontend build
         run: |
           npm run test:dev
-          node --test server/test/authValidation.test.js server/test/dbConnection.test.js server/test/migrationRunner.test.js server/test/seedLogging.test.js server/test/emailTransport.test.js server/test/eventQueue.test.js server/test/health.test.js server/test/resilientRateStore.test.js server/test/scaling.test.js
+          node --test server/test/authValidation.test.js server/test/dbConnection.test.js server/test/migrationRunner.test.js server/test/seedLogging.test.js server/test/emailTransport.test.js server/test/eventQueue.test.js server/test/health.test.js server/test/resilientRateStore.test.js server/test/scaling.test.js server/test/platformGuards.test.js server/test/apiDocs.test.js server/test/financialLedger.test.js server/test/modelImprovements.test.js
           npm test --prefix client
           npm run lint --prefix client
           npm run build --prefix client

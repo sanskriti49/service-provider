@@ -2,6 +2,9 @@ require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
 const { fakerEN_IN: faker } = require("@faker-js/faker");
 const { customAlphabet } = require("nanoid");
 const { hashIfPresent } = require("../utils/hash");
+// Demo accounts can only be signed in to if you choose a password for them. This repository
+// is public, so a password written here would open them on any site seeded with it.
+const { SEED_PASSWORD } = process.env;
 const { getPriceDetails } = require("../utils/pricing");
 const { generateMasterSchedule, generateRealSlots } = require("../utils/timeUtils");
 const {
@@ -121,7 +124,7 @@ async function ensureProvidersForPool(pool, poolName) {
 					faker.helpers.arrayElement(["6", "7", "8", "9"]) +
 					faker.string.numeric(9);
 				const email = `expert.${service.slug.slice(0, 8)}.${Date.now()}.${i}@taskgenie.in`;
-				const password = await hashIfPresent("password123");
+				const password = SEED_PASSWORD ? await hashIfPresent(SEED_PASSWORD) : "!";
 				const photo = getGenderMatchedPhoto(sex, currentCount + i + 1);
 				const bio = generateProfessionalBio(service.name, service.slug);
 				const cityObj = faker.helpers.arrayElement(indianCities);

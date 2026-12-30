@@ -11,7 +11,8 @@ Use `server/.env.example` as the inventory. Keep `.env` out of Git and images
 or a restricted environment file outside the checkout. Do not paste secrets,
 JWTs, OTPs, addresses or payment payloads into screenshots or reports.
 
-Required: PostgreSQL settings and a strong random `JWT_SECRET`. For online
+Required: PostgreSQL settings and a strong random `JWT_SECRET` (`openssl rand -hex 32`). In
+production the API refuses to start without one, or with an example value. For online
 payments set Razorpay **test-mode** key ID/secret plus a separate webhook secret;
 subscribe the dashboard webhook to `/api/bookings/webhook`. Signature verification
 uses the exact raw JSON bytes before parsing. Use HTTPS for gateway callbacks.
@@ -127,7 +128,10 @@ also update the container health check. Never put payment secrets in Vite's publ
   outbox, not a complete Redis backlog or payment-worker health check.
 - `/health`: compatibility process probe; use `/health/ready` for DB readiness.
 - `/metrics`: HTTP latency/status, booking transitions, pool and queue counters.
-  Keep it accessible only to the monitoring network.
+  In production it answers 404 unless the request carries `Authorization: Bearer <METRICS_TOKEN>`.
+  `/health/ready` then shows only the verdict; the same token shows pool and breaker detail.
+- Logs are one JSON line per request (`LOG_LEVEL`, default `info`). To follow one report, search
+  for its `request_id`, which is also the `X-Request-Id` response header.
 
 Inspect logs with `docker logs --since 15m taskgenie-api`. Watch 5xx/conflict
 rates, DB pool waits, reconciliation failures and queue retries. Payment provider
@@ -164,6 +168,21 @@ settles them, because the system can't know whether the work was done.
 
 If Redis stops answering, rate limiting falls back to per-instance counters within 750 ms
 and tries Redis again every five seconds. Requests are not held up.
+
+## Accounts and administrators
+
+`20270101_account_security` must be applied **before** this version starts: every sign-in
+writes a session. People who are signed in stay signed in.
+
+- To end every session of one person: `UPDATE user_sessions SET revoked_at=now() WHERE user_id=… AND revoked_at IS NULL;`
+  and `UPDATE users SET tokens_valid_after=now() WHERE id=…;`. It takes effect within 30 seconds.
+- To end everyone's sessions, change `JWT_SECRET` and restart.
+- `GET /api/admin/audit` lists what administrators changed. An entry without `status_code`
+  means the server stopped before the action finished.
+- `node scripts/ensureAdmin.js` makes an administrator. Set `ADMIN_PASSWORD`, or it prints a random
+  one once. **Earlier versions used a password written in this repository: if you ever ran one
+  without `ADMIN_PASSWORD`, change that password now.** The same goes for demo accounts from
+  the seed scripts, which used `password123`.
 
 ## Payment/refund incident procedure
 

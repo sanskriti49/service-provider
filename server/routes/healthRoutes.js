@@ -2,7 +2,7 @@ const express = require("express");
 
 // Booking status changes require the outbox schema. Redis delivery can be
 // deferred while PostgreSQL retains intent; expose that state separately.
-function createHealthRouter({ db, eventQueue, updatePoolMetrics = () => {}, getCircuitBreakerStatus = () => ({}), pendingMigrations = async () => [], production = process.env.NODE_ENV === "production" }) {
+function createHealthRouter({ db, eventQueue, updatePoolMetrics = () => {}, getCircuitBreakerStatus = () => ({}), pendingMigrations = async () => [], mayInspect = () => true, production = process.env.NODE_ENV === "production" }) {
 	const router = express.Router();
 	router.get("/live", (req, res) => res.json({ status: "alive", uptime: process.uptime(), timestamp: new Date().toISOString() }));
 	router.get("/ready", async (req, res) => {
@@ -21,10 +21,17 @@ function createHealthRouter({ db, eventQueue, updatePoolMetrics = () => {}, getC
 			// Code that is ahead of its database breaks bookings and payments. In production,
 			// stay unready so a deploy keeps the old version; locally, start and report it.
 			const pending = await pendingMigrations(db);
-			res.status(pending.length && production ? 503 : 200).json({ status: pending.length && production ? "degraded" : "ready", checks: {
+			const engine = { bullmq: "configured", "postgres-outbox": "waiting-for-redis" }[queue.engine] || "volatile-fallback";
+			const status = pending.length && production ? "degraded" : "ready";
+			// Strangers and the load balancer only need the verdict.
+			if (!mayInspect(req)) return res.status(status === "ready" ? 200 : 503).json({ status, checks: {
+				schema: pending.length ? { status: "behind", pending } : { status: "current" },
+				database: { status: "connected" }, eventQueue: { status: engine },
+			}, timestamp: new Date().toISOString() });
+			res.status(status === "ready" ? 200 : 503).json({ status, checks: {
 				schema: pending.length ? { status: "behind", pending } : { status: "current" },
 				database: { status: "connected", latencyMs: Date.now() - began, pool },
-				eventQueue: { ...queue, status: queue.engine === "bullmq" ? "configured" : queue.engine === "postgres-outbox" ? "waiting-for-redis" : "volatile-fallback",
+				eventQueue: { ...queue, status: engine,
 					durable: queue.durable ?? ["bullmq", "postgres-outbox"].includes(queue.engine) },
 				circuitBreakers: getCircuitBreakerStatus(),
 			}, timestamp: new Date().toISOString() });

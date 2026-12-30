@@ -35,7 +35,10 @@ api.interceptors.response.use(
 	(error) => {
 		// These answer 401 for a mistyped password or code, which doesn't mean the session ended.
 		const wrongCredentials = /^\/api\/auth\/(login|google|update-password)\b/.test(error.config?.url || "");
-		if (error.response?.status === 401 && !wrongCredentials) {
+		// A late answer to an old token must not throw away the one that replaced it.
+		const token = localStorage.getItem("token");
+		const replaced = token && error.config?.headers?.Authorization !== `Bearer ${token}`;
+		if (error.response?.status === 401 && !wrongCredentials && !replaced) {
 			console.warn("Session expired or unauthorized. Clearing credentials...");
 
 			localStorage.removeItem("token");

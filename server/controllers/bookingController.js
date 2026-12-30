@@ -8,6 +8,7 @@ const { sendNotification, emitNotification } = require("../utils/notificationSer
 const { acquireLock, releaseLock } = require("../utils/distributedLock");
 const { createProtectedBreaker } = require("../utils/circuitBreaker");
 const { isTemporaryDbError, sendBusy } = require("../utils/dbErrors");
+const { readPage, contains } = require("../utils/params");
 
 const razorpay = process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
 	? new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET })
@@ -337,16 +338,14 @@ async function updateBookingStatus(req, res) {
 }
 
 async function getProviderHistory(req, res) {
-	const page = parseInt(req.query.page) || 1;
-	const limit = parseInt(req.query.limit) || 8;
-	const offset = (page - 1) * limit;
+	const { page, limit, offset } = readPage(req.query, { size: 8 });
 	const providerId = req.user.id;
 
 	const type = req.query.type || "upcoming";
-	const search = (req.query.search || "").trim();
+	const search = String(req.query.search || "").trim();
 	const dateFilter = req.query.date_filter || "All Time";
-	const minPrice = req.query.min_price;
-	const customerFilter = (req.query.customer_filter || "").trim();
+	const minPrice = Math.max(0, Number(req.query.min_price) || 0);
+	const customerFilter = String(req.query.customer_filter || "").trim();
 
 	try {
 		const queryParams = [providerId];
@@ -364,7 +363,7 @@ async function getProviderHistory(req, res) {
 		}
 
 		if (search) {
-			queryParams.push(`%${search}%`);
+			queryParams.push(contains(search));
 			whereClause += ` AND (
                 s.name ILIKE $${paramCounter} OR
                 u.name ILIKE $${paramCounter} OR
@@ -374,7 +373,7 @@ async function getProviderHistory(req, res) {
 		}
 
 		if (customerFilter) {
-			queryParams.push(`%${customerFilter}%`);
+			queryParams.push(contains(customerFilter));
 			whereClause += ` AND u.name ILIKE $${paramCounter}`;
 			paramCounter++;
 		}
@@ -471,7 +470,7 @@ async function getUpcomingBookings(req, res) {
             LEFT JOIN users pu ON pu.id = b.provider_id
             WHERE b.user_id = $1 AND ${upcomingPredicate}
               AND (b.payment_method = 'cod' OR b.payment_status = 'paid')
-            ORDER BY b.date ASC, b.start_time ASC
+            ORDER BY b.date ASC, b.start_time ASC LIMIT 200
         `;
 		const result = await db.query(q, [req.user.id]);
 		res.json(result.rows.map((booking) => serializeBooking(booking, req.user)));
@@ -814,16 +813,14 @@ async function updateBookingAddress(req, res) {
 }
 
 async function getUserHistory(req, res) {
-	const page = parseInt(req.query.page) || 1;
-	const limit = parseInt(req.query.limit) || 10;
-	const offset = (page - 1) * limit;
+	const { page, limit, offset } = readPage(req.query, { size: 10 });
 	const userId = req.user.id;
 
 	const type = req.query.type || "upcoming";
-	const search = (req.query.search || "").trim();
+	const search = String(req.query.search || "").trim();
 	const dateFilter = req.query.date_filter || "All Time";
-	const minPrice = req.query.min_price;
-	const serviceFilter = (req.query.service_filter || "").trim();
+	const minPrice = Math.max(0, Number(req.query.min_price) || 0);
+	const serviceFilter = String(req.query.service_filter || "").trim();
 
 	try {
 
@@ -842,7 +839,7 @@ async function getUserHistory(req, res) {
 		}
 
 		if (search) {
-			queryParams.push(`%${search}%`);
+			queryParams.push(contains(search));
 			whereClause += `
             AND (
                 s.name ILIKE $${paramCounter} OR
@@ -853,7 +850,7 @@ async function getUserHistory(req, res) {
 		}
 
 		if (serviceFilter) {
-			queryParams.push(`%${serviceFilter}%`);
+			queryParams.push(contains(serviceFilter));
 			whereClause += ` AND s.name ILIKE $${paramCounter}`;
 			paramCounter++;
 		}
@@ -996,7 +993,6 @@ async function regenerateCompletionOtp(req, res) {
 		console.error("Error regenerating completion OTP:", err);
 		res.status(500).json({
 			message: "Failed to regenerate completion OTP.",
-			error: err.message,
 		});
 	}
 }

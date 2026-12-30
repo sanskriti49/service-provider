@@ -40,6 +40,7 @@ test('customer/provider browser chat integration', { skip: !process.env.CHAT_TES
 	});
 	const { queries } = serverRequire('./migrations/create_tables');
 	for (const table of ['users', 'bookings']) await pool.query(queries.find((q) => q.startsWith(`CREATE TABLE IF NOT EXISTS public.${table} (`)).replaceAll('public.', `${schema}.`));
+	await pool.query('ALTER TABLE users ADD COLUMN tokens_valid_after timestamptz, ADD COLUMN deleted_at timestamptz');
 	await pool.query(serverRequire('./migrations/migrate_chat').chatSchema.replaceAll('public.', `${schema}.`));
 	const users = [
 		{ id: randomUUID(), name: 'Aarav Sharma', role: 'customer', custom_id: 'CUSCHATTEST001' },
