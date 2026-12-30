@@ -25,22 +25,33 @@ const transitions = {
 		confirmed: ["cancelled"],
 		in_progress: ["cancelled"],
 	},
+	system: {
+		pending: ["booked", "expired", "cancelled"],
+		expired: ["pending", "cancelled"],
+	},
 };
 function assertTransition(booking, actor, target) {
 	if (
-		actor.role !== "admin" &&
+		!["admin", "system"].includes(actor.role) &&
 		booking[actor.role === "provider" ? "provider_id" : "user_id"] !== actor.id
 	)
 		throw new BookingError(403, "Access denied");
+	const systemUnpaidExpiredRecovery =
+		actor.role === "system" &&
+		booking.status === "expired" &&
+		booking.payment_method === "online" &&
+		!booking.razorpay_payment_id &&
+		["pending", "cancelled"].includes(target);
 	if (
-		terminal.has(booking.status) ||
+		(!systemUnpaidExpiredRecovery && terminal.has(booking.status)) ||
 		!transitions[actor.role]?.[booking.status]?.includes(target)
 	)
 		throw new BookingError(409, "Invalid booking transition");
 	if (
 		booking.payment_method === "online" &&
 		booking.payment_status !== "paid" &&
-		target !== "cancelled"
+		target !== "cancelled" &&
+		!(actor.role === "system" && ["expired", "pending"].includes(target) && !booking.razorpay_payment_id)
 	)
 		throw new BookingError(
 			409,

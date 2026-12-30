@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import { registerModal, unregisterModal, isTopModal, hasActiveModals } from "../utils/modalStack.js";
+import { registerModal, isTopModal, hasActiveModals } from "../utils/modalStack.js";
 
 /**
  * Standardized Hook for Modal / Sheet / Dialog lifecycle management.

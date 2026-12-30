@@ -1,5 +1,6 @@
 const db = require("../config/db");
 const { validCoordinates } = require("../utils/location");
+const eventQueue = require("../utils/eventQueue");
 function invalidCoordinates(body) {
  return (body.lat != null || body.lng != null) && !validCoordinates(body.lat,body.lng);
 }
@@ -539,34 +540,48 @@ async function submitFeedback(req, res, next) {
 
 		const cleanCategory = (category || "general").toLowerCase();
 
-		const insertResult = await db.query(
-			`INSERT INTO platform_feedback (user_id, name, email, role, rating, category, feedback, status)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, 'reviewed')
-			 RETURNING *`,
-			[
-				userId,
-				userName || "TaskGenie User",
-				userEmail || "user@taskgenie.in",
-				userRole,
-				numRating,
-				cleanCategory,
-				feedback.trim(),
-			],
-		);
+		const client = await db.connect();
+		let insertResult;
+		try {
+			await client.query("BEGIN");
+			insertResult = await client.query(
+				`INSERT INTO platform_feedback (user_id, name, email, role, rating, category, feedback, status)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, 'reviewed')
+				 RETURNING *`,
+				[
+					userId,
+					userName || "TaskGenie User",
+					userEmail || "user@taskgenie.in",
+					userRole,
+					numRating,
+					cleanCategory,
+					feedback.trim(),
+				],
+			);
 
-		if (userId) {
-			try {
-				await db.query(
-					`INSERT INTO notifications (user_id, title, message, type, data)
-					 VALUES ($1, $2, $3, 'system', $4)`,
-					[
+			if (userId) {
+				await eventQueue.publish(
+					"SEND_NOTIFICATION",
+					{
 						userId,
-						"Thank you for your feedback! 💬",
-						`We received your feedback regarding ${cleanCategory.replace(/_/g, " ")}. Your thoughts help us make TaskGenie better for everyone.`,
-						JSON.stringify({ feedback_id: insertResult.rows[0].id, rating: numRating, category: cleanCategory }),
-					],
+						title: "Thank you for your feedback! 💬",
+						message: `We received your feedback regarding ${cleanCategory.replace(/_/g, " ")}. Your thoughts help us make TaskGenie better for everyone.`,
+						type: "system",
+						notifData: {
+							feedback_id: insertResult.rows[0].id,
+							rating: numRating,
+							category: cleanCategory,
+						},
+					},
+					{ client },
 				);
-			} catch (_) {}
+			}
+			await client.query("COMMIT");
+		} catch (txErr) {
+			await client.query("ROLLBACK").catch(() => {});
+			throw txErr;
+		} finally {
+			client.release();
 		}
 
 		res.status(201).json({

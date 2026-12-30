@@ -4,6 +4,7 @@ const {
 	getProviderEarningsSummary,
 	getProviderMonthlyChartData,
 	getProviderTransactionsList,
+	getProviderSettlementsList,
 } = require("../controllers/earningsController");
 const authMiddleware = require("../middleware/authMiddleware");
 
@@ -35,6 +36,12 @@ router.get(
 	authMiddleware,
 	allowRoles("provider"),
 	getProviderTransactionsList,
+);
+router.get(
+	"/provider/settlements",
+	authMiddleware,
+	allowRoles("provider"),
+	getProviderSettlementsList,
 );
 
 module.exports = router;

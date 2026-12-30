@@ -38,6 +38,7 @@ import Logo from "../../ui/Logo";
 import VerifiedBadge from "../../ui/VerifiedBadge";
 import ScrollToTop from "../../ui/ScrollToTop";
 import SupportModerationQueue from "./SupportModerationQueue";
+import SettlementsTab from "./support/SettlementsTab";
 
 const formatCurrency = (val) =>
 	new Intl.NumberFormat("en-IN", {
@@ -396,6 +397,16 @@ export default function AdminDashboard() {
 											(overviewData?.overview?.pending_chat_reports || 0)}
 									</span>
 								)}
+							</button>
+							<button
+								onClick={() => setActiveTab("settlements")}
+								className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+									activeTab === "settlements"
+										? "bg-violet-600/20 text-violet-300 border border-violet-500/30"
+										: "text-slate-400 hover:text-white hover:bg-white/[0.04]"
+								}`}
+							>
+								Settlements (Sim)
 							</button>
 							<button
 								onClick={() => setActiveTab("settings")}
@@ -1188,6 +1199,10 @@ export default function AdminDashboard() {
 						user={user}
 						onUpdateOverview={fetchOverview}
 					/>
+				)}
+
+				{activeTab === "settlements" && (
+					<SettlementsTab formatCurrency={formatCurrency} />
 				)}
 			</main>
 

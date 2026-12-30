@@ -155,8 +155,10 @@ export function useKeyboardShortcuts(shortcuts = []) {
 		shortcutsRef.current = shortcuts;
 	});
 
+	const hasShortcuts = shortcuts.length > 0;
+
 	useEffect(() => {
-		if (typeof window === "undefined" || !shortcuts || shortcuts.length === 0) return;
+		if (typeof window === "undefined" || !hasShortcuts) return;
 
 		const handleKeyDown = (e) => {
 			const currentShortcuts = shortcutsRef.current || [];
@@ -199,7 +201,7 @@ export function useKeyboardShortcuts(shortcuts = []) {
 		return () => {
 			window.removeEventListener("keydown", handleKeyDown);
 		};
-	}, [shortcuts.length]);
+	}, [hasShortcuts]);
 }
 
 export default useKeyboardShortcut;

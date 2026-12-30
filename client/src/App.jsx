@@ -11,6 +11,7 @@ import GuestRoute from "./auth/GuestRoute";
 import { Toaster } from "sonner";
 import PageLoader from "./ui/PageLoader";
 import Home from "./pages/Home";
+import AllServices from "./pages/AllServices";
 
 const ProviderBookings = lazy(
 	() => import("./dashboards/provider/ProviderBookings"),
@@ -35,7 +36,6 @@ const SignUp = lazy(() => import("./pages/SignUp"));
 const BookingPage = lazy(() => import("./dashboards/customer/BookingPage"));
 const ServiceDetails = lazy(() => import("./pages/ServiceDetails"));
 const ChooseRole = lazy(() => import("./pages/ChooseRole"));
-const AllServices = lazy(() => import("./pages/AllServices"));
 const BookingSuccess = lazy(
 	() => import("./dashboards/customer/BookingSuccess"),
 );

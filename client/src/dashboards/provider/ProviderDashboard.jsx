@@ -5,7 +5,6 @@ import api from "../../api/axiosInstance";
 import { useAuth } from "../../contexts/AuthContext";
 import { bookingDay, bookingStart, formatINR, formatTime, relativeDay } from "../../utils/format";
 import { displayStatus } from "../../utils/bookingStatus";
-import { PLATFORM_FEE_LABEL } from "../../utils/platform";
 import DashboardShell from "../../ui/DashboardShell";
 import KycVerificationModal from "../../ui/KycVerificationModal";
 import SupportTicketModal from "../../ui/SupportTicketModal";
@@ -225,9 +224,9 @@ function Today({ user, stats, jobs, earnings, loadError, onRetry, onUpdated, onO
 
 			<section aria-label="Your numbers" className="grid overflow-hidden rounded-3xl glass sm:grid-cols-[1.4fr_1fr_1fr]">
 				<Link to="/provider/dashboard/earnings" className="group border-b border-line p-5 hover:bg-mist/60 sm:border-b-0 sm:border-r">
-					<p className="flex items-center justify-between text-[15px] text-ink-2">Completed work this month<ChevronRight size={16} aria-hidden="true" className="group-hover:text-genie" /></p>
+					<p className="flex items-center justify-between text-[15px] text-ink-2">Earned this month, after fees<ChevronRight size={16} aria-hidden="true" className="group-hover:text-genie" /></p>
 					<p className="mt-1 text-3xl font-bold tracking-tight text-ink">{earnings ? formatINR(earnings.this_month) : "–"}</p>
-					<p className="mt-1 text-sm text-ink-2">{formatINR(stats.total_earnings)} in total, before the {PLATFORM_FEE_LABEL} fee</p>
+					<p className="mt-1 text-sm text-ink-2">{formatINR(stats.total_earnings)} of finished work in total, before fees</p>
 				</Link>
 				<div className="border-b border-line p-5 sm:border-b-0 sm:border-r"><p className="text-[15px] text-ink-2">Jobs finished</p><p className="mt-1 text-3xl font-bold tracking-tight text-ink">{stats.completed_jobs}</p></div>
 				<Link to="/provider/dashboard/reviews" className="group p-5 hover:bg-mist/60"><p className="flex items-center justify-between text-[15px] text-ink-2">Rating<ChevronRight size={16} aria-hidden="true" className="group-hover:text-genie" /></p><Rating value={stats.avg_rating} className="mt-1 text-2xl" /></Link>

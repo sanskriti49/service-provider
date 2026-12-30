@@ -5,6 +5,7 @@ const { BookingError, generateOtp, lockSchedule } = require("../utils/bookingLif
 const { validCoordinates, validDate, DEFAULT_RADIUS_KM } = require("../utils/location");
 const { calculateHaversineDistance } = require("../utils/geoUtils");
 const { amountInPaise } = require("../services/paymentService");
+const financialLedger = require("../services/financialLedger");
 const { sendNotification, emitNotification } = require("../utils/notificationService");
 
 const uuid = Joi.string().guid();
@@ -195,6 +196,16 @@ async function confirmReplacement(req, res) {
 			RETURNING booking_id,status`, [req.user.id, booking.provider_id, booking.service_id, booking.date,
 			booking.start_time, booking.end_time, original.address, booking.latitude, booking.longitude,
 			booking.radius, price / 100, arrival, completion, original.booking_id]);
+		await financialLedger.ensureBookingSnapshot(
+			client,
+			{
+				booking_id: created.booking_id,
+				provider_id: booking.provider_id,
+				payment_method: "cod",
+				price: financialLedger.paiseToRupees(BigInt(price)),
+			},
+			{ grossPaise: BigInt(price) }
+		);
 		const notification = await sendNotification({
 			userId: booking.provider_id, title: "New booking request", message: "A customer has requested a service.",
 			type: "booking_created", data: { booking_id: created.booking_id },

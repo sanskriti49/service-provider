@@ -49,4 +49,10 @@ router.post("/moderation/reports/:id/action", adminController.actionModerationRe
 router.get("/settings", adminController.getSettings);
 router.put("/settings", adminController.updateSettings);
 
+// Provider Financial Settlements (Simulated / Internal Only)
+router.get("/settlements/balances", adminController.getSettlementBalances);
+router.get("/settlements", adminController.getSettlements);
+router.post("/settlements", adminController.createSettlement);
+router.post("/settlements/:id/reverse", adminController.reverseSettlement);
+
 module.exports = router;

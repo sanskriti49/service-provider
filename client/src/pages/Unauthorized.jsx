@@ -1,6 +1,5 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../ui/kit";
 import ServiceIllustration from "../ui/ServiceIllustration";

@@ -3,6 +3,7 @@ const { ensureSupportTable } = require("../routes/supportRoutes");
 const { ensureChatReportsTable } = require("../utils/chatService");
 const cache = require("../utils/cache");
 const kycStorage = require("../services/kycStorage");
+const financialLedger = require("../services/financialLedger");
 
 function formatHourLabel(hour) {
 	const h = parseInt(hour, 10);
@@ -576,8 +577,9 @@ async function createDispute(req, res, next) {
 }
 
 async function resolveDispute(req, res, next) {
-    const { BookingError, lockBooking } = require("../utils/bookingLifecycle");
+    const { BookingError, lockBooking, terminal, assertTransition } = require("../utils/bookingLifecycle");
     const { paymentService } = require("./bookingController");
+    const eventQueue = require("../utils/eventQueue");
     const amount = Number(req.body.refund_amount || 0);
     if (!["resolved", "rejected"].includes(req.body.status) || !Number.isFinite(amount) || amount < 0 || !/^\d+(?:\.\d{1,2})?$/.test(String(req.body.refund_amount || 0)) || (req.body.status === "rejected" && amount > 0)) return res.status(400).json({ error: "Invalid dispute status or refund amount" });
     const client = await db.connect();
@@ -590,8 +592,19 @@ async function resolveDispute(req, res, next) {
         const dispute = locked.rows[0];
         if (!["opened", "reviewing"].includes(dispute.status)) throw new BookingError(409, "Dispute already resolved");
         if (amount > 0) {
-            await paymentService.requestRefund(client, booking, Math.round(amount * 100), `dispute:${dispute.id}`);
-            await client.query("UPDATE bookings SET status=CASE WHEN status IN ('pending','booked','confirmed','in_progress') THEN 'cancelled' ELSE status END, updated_at=NOW() WHERE booking_id=$1", [booking.booking_id]);
+            await paymentService.requestRefund(client, booking, Number(financialLedger.toPaise(req.body.refund_amount || 0)), `dispute:${dispute.id}`);
+            if (!terminal.has(booking.status)) {
+                assertTransition(booking, { role: "admin", id: req.user.id }, "cancelled");
+                await client.query("UPDATE bookings SET status='cancelled', action_by='admin', updated_at=NOW() WHERE booking_id=$1", [booking.booking_id]);
+                const contacts = await client.query("SELECT email FROM users WHERE id IN ($1,$2)", [booking.user_id, booking.provider_id]);
+                for (const contact of contacts.rows) {
+                    await eventQueue.publish("SEND_EMAIL", {
+                        email: contact.email,
+                        subject: "TaskGenie booking cancelled",
+                        message: `Booking ${booking.booking_id} was cancelled following dispute resolution. Payment status: refund_pending.`,
+                    }, { client });
+                }
+            }
         }
         await client.query("UPDATE disputes SET status=$1,refund_amount=$2,resolution_notes=$3,resolved_by=$4,resolved_at=NOW() WHERE id=$5", [req.body.status, amount, req.body.resolution_notes || "", req.user.id, dispute.id]);
         await client.query("COMMIT");
@@ -1514,6 +1527,126 @@ async function actionModerationReport(req, res, next) {
 	}
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function getSettlementBalances(req, res, next) {
+	try {
+		if (req.user?.role !== "admin") {
+			return res.status(403).json({ error: "Access denied. Administrator privileges required." });
+		}
+		const balances = await financialLedger.getAdminSettlementBalances(db);
+		return res.json({
+			settlement_mode: "simulated_internal",
+			simulated_notice: "Internal ledger simulation only — no real-money bank transfers are initiated.",
+			balances,
+		});
+	} catch (err) {
+		return next(err);
+	}
+}
+
+async function getSettlements(req, res, next) {
+	try {
+		if (req.user?.role !== "admin") {
+			return res.status(403).json({ error: "Access denied. Administrator privileges required." });
+		}
+		const settlements = await financialLedger.listAdminSettlements(db, {
+			page: req.query.page,
+			limit: req.query.limit,
+		});
+		return res.json({
+			settlement_mode: "simulated_internal",
+			simulated_notice: "Internal ledger simulation only — no real-money bank transfers are initiated.",
+			...settlements,
+		});
+	} catch (err) {
+		return next(err);
+	}
+}
+
+async function createSettlement(req, res, next) {
+	try {
+		if (req.user?.role !== "admin") {
+			return res.status(403).json({ error: "Access denied. Administrator privileges required." });
+		}
+		const idempotencyKey = req.get("Idempotency-Key") || req.body?.idempotency_key;
+		const providerId = req.body?.provider_id;
+		if (!providerId || !UUID_REGEX.test(String(providerId))) {
+			return res.status(400).json({ error: "Valid provider_id UUID is required." });
+		}
+		let amountPaise;
+		if (req.body?.amount_paise !== undefined && req.body?.amount_paise !== null) {
+			if (!/^\d+$/.test(String(req.body.amount_paise).trim())) {
+				return res.status(400).json({ error: "amount_paise must be a positive integer." });
+			}
+			amountPaise = BigInt(String(req.body.amount_paise).trim());
+		} else if (req.body?.amount !== undefined && req.body?.amount !== null) {
+			amountPaise = financialLedger.toPaise(req.body.amount);
+		} else {
+			return res.status(400).json({ error: "Settlement amount or amount_paise is required." });
+		}
+
+		const result = await financialLedger.createSimulatedSettlement(db, {
+			providerId: String(providerId),
+			amountPaise,
+			idempotencyKey,
+			notes: req.body?.notes || "",
+			adminUserId: req.user.id,
+		});
+
+		return res.status(result.duplicate ? 200 : 201).json({
+			success: true,
+			simulated: true,
+			payout_mode: "simulated_internal",
+			duplicate: result.duplicate,
+			settlement: result.settlement,
+		});
+	} catch (err) {
+		if (err.status) {
+			return res.status(err.status).json({
+				error: err.message,
+				message: err.message,
+				code: err.code || "SETTLEMENT_ERROR",
+				details: err.details || null,
+			});
+		}
+		return next(err);
+	}
+}
+
+async function reverseSettlement(req, res, next) {
+	try {
+		if (req.user?.role !== "admin") {
+			return res.status(403).json({ error: "Access denied. Administrator privileges required." });
+		}
+		const settlementId = req.params.id;
+		if (!settlementId || !UUID_REGEX.test(String(settlementId))) {
+			return res.status(400).json({ error: "Valid settlement UUID is required." });
+		}
+		const result = await financialLedger.reverseSimulatedSettlement(db, {
+			settlementId: String(settlementId),
+			adminUserId: req.user.id,
+			reason: req.body?.reason || "",
+		});
+		return res.json({
+			success: true,
+			simulated: true,
+			payout_mode: "simulated_internal",
+			duplicate: result.duplicate,
+			settlement: result.settlement,
+		});
+	} catch (err) {
+		if (err.status) {
+			return res.status(err.status).json({
+				error: err.message,
+				message: err.message,
+				code: err.code || "SETTLEMENT_ERROR",
+			});
+		}
+		return next(err);
+	}
+}
+
 module.exports = {
 	getOverviewStats,
 	getProviders,
@@ -1536,4 +1669,8 @@ module.exports = {
 	assignModerationReport,
 	resolveModerationReport,
 	actionModerationReport,
+	getSettlementBalances,
+	getSettlements,
+	createSettlement,
+	reverseSettlement,
 };

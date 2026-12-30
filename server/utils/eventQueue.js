@@ -36,10 +36,11 @@ class EventQueue extends EventEmitter {
 			// Stable across automatic retries. SMTP still cannot guarantee exactly-once delivery.
 			await sendEmail({ ...data, messageId: `<${job.id}@taskgenie.local>` });
 		});
-		this.registerHandler("SEND_NOTIFICATION", async (data) => {
+		this.registerHandler("SEND_NOTIFICATION", async (data, job) => {
 			if (!data.userId || !data.title || !data.message) throw new UnrecoverableError("Notification job is missing required fields");
 			const { sendNotification } = require("./notificationService");
-			const result = await sendNotification({ ...data, data: data.notifData || data.data || {} }, undefined, { throwOnError: true });
+			const outboxId = job?.data?.outboxId || data.outboxId || null;
+			const result = await sendNotification({ ...data, outboxId, data: data.notifData || data.data || {} }, undefined, { throwOnError: true });
 			if (!result) throw new Error("Notification was not persisted");
 		});
 	}

@@ -12,7 +12,7 @@ function amountInPaise(price) {
 	return Math.round(value * 100);
 }
 
-function createPaymentService({ db, gateway, notify = async () => {} }) {
+function createPaymentService({ db, gateway, notify = async () => {}, ledger = null }) {
 	async function findOrder(intent) {
 		const { items } = await gateway.orders.all({ receipt: intent.booking_id, count: 100 });
 		const matches = items.filter((order) => order.receipt === intent.booking_id);
@@ -142,13 +142,15 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 			if (late) {
 				await requestRefund(client, result.booking, payment.amount, "late-payment");
 				result.booking.payment_status = "refund_pending";
+			} else {
+				await ledger?.recordOnlineCapture(client, result.booking);
+				await notify(result.booking, client);
 			}
 			await client.query("COMMIT");
 		} catch (error) {
 			await client.query("ROLLBACK").catch(() => {});
 			throw error;
 		} finally { client.release(); }
-		if (!result.late) await notify(result.booking).catch((error) => console.error("Payment notification failed:", error.message));
 		return result;
 	}
 
@@ -168,6 +170,9 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 		await client.query("BEGIN");
 		try {
 			const booking = await lockBooking(client, intent.booking_id);
+			if (ledger?.lockProvider) {
+				await ledger.lockProvider(client, booking.provider_id);
+			}
 			const current = await client.query("SELECT state FROM booking_refunds WHERE id=$1 FOR UPDATE", [intent.id]);
 			if (current.rows[0].state === "processed") { await client.query("COMMIT"); return; }
 			await client.query("UPDATE booking_refunds SET gateway_refund_id=$1, state=$2, updated_at=NOW() WHERE id=$3", [refund.id, state, intent.id]);
@@ -181,6 +186,13 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 			const total = Number(totals.rows[0].processed);
 			const status = total >= amountInPaise(booking.price) ? "refunded" : Number(totals.rows[0].outstanding) > 0 ? (Number(totals.rows[0].failures) > 0 ? "refund_failed" : "refund_pending") : total > 0 ? "partially_refunded" : "paid";
 			await client.query("UPDATE bookings SET payment_status=$1, updated_at=NOW() WHERE booking_id=$2", [status, intent.booking_id]);
+			if (state === "processed" && ledger) {
+				await ledger.recordProcessedRefund(
+					client,
+					{ ...booking, payment_status: status },
+					{ ...intent, gateway_refund_id: refund.id, state }
+				);
+			}
 			await client.query("COMMIT");
 		} catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
 	}
@@ -220,7 +232,7 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 		}
 	}
 
-	async function reconcile() {
+	async function reconcile({ shouldStop = () => false } = {}) {
 		const token = crypto.randomUUID();
 		let acquired = false;
 		let failed = false;
@@ -233,6 +245,7 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 				RETURNING singleton`, [token]);
 			acquired = claim.rowCount === 1;
 			if (!acquired) return { skipped: true };
+			if (shouldStop()) return { ...stats, stopped: true };
 			const renewLease = async () => {
 				const renewed = await db.query(`UPDATE booking_reconciliation_health SET lease_until=NOW()+INTERVAL '2 minutes'
 					WHERE lease_token=$1 AND lease_until > NOW()`, [token]);
@@ -246,6 +259,7 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 				AND (next_payment_check_at IS NULL OR next_payment_check_at <= NOW())
 				ORDER BY COALESCE(next_payment_check_at, created_at), booking_id LIMIT 50`);
 			for (const row of pending.rows) {
+				if (shouldStop()) return { ...stats, stopped: true };
 				if (!await renewLease()) return { skipped: true };
 				try {
 					const result = await inspectOrder(row);
@@ -267,6 +281,7 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 				AND (state='pending' OR updated_at < NOW() - CASE WHEN state IN ('failed','unknown')
 					THEN INTERVAL '15 minutes' ELSE INTERVAL '1 minute' END) ORDER BY updated_at, id LIMIT 50`);
 			for (const row of refunds.rows) {
+				if (shouldStop()) return { ...stats, stopped: true };
 				if (!await renewLease()) return { skipped: true };
 				try { await reconcileRefund(row.id); }
 				catch { stats.gatewayFailures++; }
@@ -276,6 +291,7 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 				AND next_lookup_at <= NOW() AND last_create_at < NOW()-INTERVAL '30 seconds'
 				ORDER BY next_lookup_at LIMIT 10`);
 			for (const intent of intents.rows) {
+				if (shouldStop()) return { ...stats, stopped: true };
 				if (!await renewLease()) return { skipped: true };
 				try {
 					const order = await findOrder(intent);
@@ -293,15 +309,19 @@ function createPaymentService({ db, gateway, notify = async () => {} }) {
 			throw error;
 		} finally {
 			if (acquired) {
-				await db.query(`UPDATE booking_reconciliation_health SET
-					last_success_at=CASE WHEN NOT $5 THEN NOW() ELSE last_success_at END,
-					last_failure_at=CASE WHEN $5 THEN NOW() ELSE last_failure_at END,
-					payment_checks=payment_checks+$1, captures_recovered=captures_recovered+$2,
-					holds_expired=holds_expired+$3, gateway_failures=gateway_failures+$4,
-					lease_token=NULL, lease_until=NULL WHERE lease_token=$6`,
-					[stats.paymentChecks, stats.capturesRecovered, stats.holdsExpired, stats.gatewayFailures,
-						failed || stats.gatewayFailures > 0, token]);
-				console.info(JSON.stringify({ event: "booking_reconciliation_finished", failed: failed || stats.gatewayFailures > 0, ...stats }));
+				try {
+					await db.query(`UPDATE booking_reconciliation_health SET
+						last_success_at=CASE WHEN NOT $5 THEN NOW() ELSE last_success_at END,
+						last_failure_at=CASE WHEN $5 THEN NOW() ELSE last_failure_at END,
+						payment_checks=payment_checks+$1, captures_recovered=captures_recovered+$2,
+						holds_expired=holds_expired+$3, gateway_failures=gateway_failures+$4,
+						lease_token=NULL, lease_until=NULL WHERE lease_token=$6`,
+						[stats.paymentChecks, stats.capturesRecovered, stats.holdsExpired, stats.gatewayFailures,
+							failed || stats.gatewayFailures > 0, token]);
+					console.info(JSON.stringify({ event: "booking_reconciliation_finished", failed: failed || stats.gatewayFailures > 0, ...stats }));
+				} catch (err) {
+					if (!shouldStop()) throw err;
+				}
 			}
 		}
 	}

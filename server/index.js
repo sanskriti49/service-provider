@@ -178,18 +178,16 @@ httpServer.listen(PORT, () => {
 });
 
 // Reconcile missed callbacks and durable refund intents without relying on Redis.
+let reconciliationRunner = null;
 if (process.env.NODE_ENV !== "test" && process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET &&
     process.env.RAZORPAY_KEY_SECRET !== "placeholder_secret" && process.env.PAYMENT_RECONCILIATION_ENABLED !== "false") {
     const { paymentService } = require("./controllers/bookingController");
-    let reconciling = false;
-    const timer = setInterval(async () => {
-        if (reconciling) return;
-        reconciling = true;
-        try { await paymentService.reconcile(); }
-        catch { console.error(JSON.stringify({ event: "booking_reconciliation_failed" })); }
-        finally { reconciling = false; }
-    }, 30000);
-    timer.unref();
+    const { createReconciliationRunner } = require("./utils/reconciliationLifecycle");
+    reconciliationRunner = createReconciliationRunner({
+        reconcile: (opts) => paymentService.reconcile(opts),
+        intervalMs: 30000,
+    });
+    reconciliationRunner.start();
 }
 
 // Graceful Shutdown: Handle container stops cleanly (Kubernetes / Docker / ECS)
@@ -211,6 +209,13 @@ async function gracefulShutdown(signal) {
 				resolve();
 			});
 		});
+
+		if (reconciliationRunner) {
+			const drain = await reconciliationRunner.stopAndDrain(4000);
+			if (!drain.drained) {
+				console.warn("⚠️ [Server] Reconciliation did not drain within 4s; proceeding with shutdown.");
+			}
+		}
 
 		if (eventQueue && typeof eventQueue.close === "function") {
 			console.log("⏳ [Server] Closing background event queue workers...");

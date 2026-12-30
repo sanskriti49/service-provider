@@ -3,23 +3,12 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import {
-	User,
-	Phone,
-	Mail,
-	Copy,
-	MapPin,
-	Image as ImageIcon,
-	FileText,
-	Lock,
 	Trash2,
-	Save,
 	Eye,
 	EyeOff,
 	CheckCircle2,
 	AlertTriangle,
 	ChevronRight,
-	ShieldCheck,
-	Clock,
 } from "lucide-react";
 import { FadeLoader } from "react-spinners";
 import api from "../../api/axiosInstance";
@@ -250,7 +239,7 @@ export default function ProviderSettings() {
 			}
 		};
 		fetchUserData();
-	}, []);
+	}, [syncUser]);
 
 	useEffect(() => {
 		if (!authUser || !Object.keys(authUser).length) return;
@@ -308,7 +297,7 @@ export default function ProviderSettings() {
 				if (typeof dbAvailability === "string") {
 					try {
 						dbAvailability = JSON.parse(dbAvailability);
-					} catch (e) {
+					} catch {
 						dbAvailability = [];
 					}
 				}

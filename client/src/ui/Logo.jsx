@@ -23,8 +23,16 @@ export default function Logo({
 		sm: { icon: "h-7 w-7", text: "text-xl", imgSize: 28 },
 		md: { icon: "h-8 w-8", text: "text-2xl", imgSize: 32 },
 		lg: { icon: "h-10 w-10", text: "text-3xl", imgSize: 40 },
-		xl: { icon: "h-12 w-12 sm:h-14 sm:w-14", text: "text-3xl sm:text-4xl", imgSize: 56 },
-		hero: { icon: "h-12 w-12 xl:h-16 xl:w-16", text: "text-[1.8rem] xl:text-[2.75rem]", imgSize: 64 },
+		xl: {
+			icon: "h-12 w-12 sm:h-14 sm:w-14",
+			text: "text-3xl sm:text-4xl",
+			imgSize: 56,
+		},
+		hero: {
+			icon: "h-12 w-12 xl:h-14 xl:w-14",
+			text: "text-[1.8rem] xl:text-[2.25rem]",
+			imgSize: 64,
+		},
 	};
 
 	const resolvedSize =
@@ -57,16 +65,15 @@ export default function Logo({
 
 	const Icon = (
 		<div
-			className={`taskgenie-lamp shrink-0 ${
-				resolvedSize.icon || ""
-			}`}
+			className={`taskgenie-lamp shrink-0 ${resolvedSize.icon || ""}`}
 			style={resolvedSize.customIconStyle}
 		>
 			<img
 				src="/images/taskgenie-lamp-128.webp?v=5"
 				srcSet="/images/taskgenie-lamp-128.webp?v=5 128w, /images/taskgenie-lamp-256.webp?v=5 256w"
 				sizes={`${resolvedSize.imgSize || size}px`}
-				width="128" height="128"
+				width="128"
+				height="128"
 				alt={variant === "icon" ? "TaskGenie" : ""}
 				className="taskgenie-lamp-art h-full w-full object-contain"
 				loading="eager"
@@ -82,9 +89,7 @@ export default function Logo({
 			style={resolvedSize.customTextStyle}
 		>
 			<span className={currentTheme.prefix}>Task</span>
-			<span
-				className={`taskgenie-wordmark-accent ${currentTheme.suffix}`}
-			>
+			<span className={`taskgenie-wordmark-accent ${currentTheme.suffix}`}>
 				Genie
 			</span>
 		</span>
@@ -102,7 +107,11 @@ export default function Logo({
 
 	if (to) {
 		return (
-			<Link to={to} aria-label="TaskGenie home" className="inline-flex items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-500">
+			<Link
+				to={to}
+				aria-label="TaskGenie home"
+				className="inline-flex items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-500"
+			>
 				{content}
 			</Link>
 		);

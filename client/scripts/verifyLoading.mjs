@@ -206,7 +206,7 @@ try {
 					const image = document.querySelector('[role="status"] img');
 					return image?.complete && image.naturalWidth > 0;
 				});
-				assert.equal(await loader.locator('svg').count(), 0, 'the artwork already contains painted smoke');
+				assert.equal(await loader.locator('img[src*="taskgenie-lamp"]').count(), 1);
 				assert.equal(await loader.locator('.taskgenie-wordmark-accent').count(), 1);
 				assert.equal(await loaderPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 				const lamp = loader.locator('img');

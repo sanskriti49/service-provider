@@ -96,12 +96,12 @@ class DistributedCache {
 			this.cache.delete(firstKey);
 		}
 
+		const redis = this._getRedis();
 		this.cache.set(key, {
 			value,
 			expiry: Date.now() + ttlMs,
 		});
 
-		const redis = this._getRedis();
 		if (redis) {
 			try {
 				redis.set(`cache:${key}`, JSON.stringify(value), "PX", ttlMs).catch(() => {});

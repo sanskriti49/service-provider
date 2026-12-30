@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../../ui/kit";
 import useModal from "../../hooks/useModal";
@@ -13,7 +13,11 @@ export default function CompletionOtpModal({
 }) {
 	const [otpDigits, setOtpDigits] = useState(["", "", "", ""]);
 	const [error, setError] = useState("");
-	const inputRefs = [useRef(null), useRef(null), useRef(null), useRef(null)];
+	const ref0 = useRef(null);
+	const ref1 = useRef(null);
+	const ref2 = useRef(null);
+	const ref3 = useRef(null);
+	const inputRefs = useMemo(() => [ref0, ref1, ref2, ref3], []);
 
 	useModal({
 		isOpen: Boolean(isOpen && booking),
@@ -30,7 +34,7 @@ export default function CompletionOtpModal({
 				inputRefs[0].current?.focus();
 			}, 100);
 		}
-	}, [isOpen]);
+	}, [isOpen, inputRefs]);
 
 	if (!isOpen || !booking) return null;
 

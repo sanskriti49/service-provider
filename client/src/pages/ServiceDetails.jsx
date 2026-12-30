@@ -59,7 +59,7 @@ const ServiceDetails = () => {
 						: prev,
 				);
 			}
-		} catch (_) {
+		} catch {
 			// keep initial
 		}
 	};

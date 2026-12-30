@@ -6,6 +6,8 @@ const { supportModerationSchema } = require("./migrate_support_moderation");
 const { outboxSchema } = require("./migrate_notification_outbox");
 const { kycReviewSchema } = require("./migrate_kyc_review");
 const { supportIdempotencySchema } = require("./migrate_support_idempotency");
+const { reliabilitySchema } = require("./migrate_reliability");
+const { providerLedgerSchema } = require("./migrate_provider_ledger");
 
 const spatialQueries = [
 	// PostGIS Spatial Extension & Geography Indexing
@@ -298,6 +300,8 @@ const queries = [
 	outboxSchema,
 	kycReviewSchema,
 	supportIdempotencySchema,
+	reliabilitySchema,
+	providerLedgerSchema,
 ];
 
 const runMigration = async () => {

@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
 	TICKET_STATUS_BADGES,
 	TICKET_PRIORITY_BADGES,
-} from "./TicketQueue";
+} from "./queueBadges";
 
 export default function TicketDrawer({
 	selectedTicket,
