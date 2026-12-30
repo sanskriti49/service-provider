@@ -315,6 +315,9 @@ const runMigration = async () => {
 		console.log("⏳ Starting migration...");
 		client = await db.connect();
 		await client.query("BEGIN");
+		// The app's limits are for requests. After an interrupted run PostgreSQL can hold its
+		// locks for a while, and the retry has to wait for them instead of giving up.
+		await client.query("SET LOCAL statement_timeout = 0; SET LOCAL lock_timeout = '60s'; SET LOCAL idle_in_transaction_session_timeout = 0");
 		const capability = await client.query(`SELECT EXISTS (
 			SELECT 1 FROM pg_available_extensions WHERE name = 'postgis'
 			UNION ALL SELECT 1 FROM pg_extension WHERE extname = 'postgis'
