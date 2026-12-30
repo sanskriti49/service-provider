@@ -7,10 +7,10 @@ import { estimateFee, estimateNet, PLATFORM_FEE_LABEL } from "../utils/platform"
 const EXAMPLE = 800;
 const TRADES = [["plumbing", "Plumbing"], ["house-cleaning", "House Cleaning"], ["electrical-repair", "Electrical Repair"], ["cooking-help", "Cooking Help"], ["womens-haircut", "Women's Haircut"], ["child-tutoring", "Child Tutoring"], ["mehndi", "Mehndi"], ["painting", "Painting"]];
 const REASONS = [
-	["bg-mint", "Your hours", "Set the days and times you work. Customers can only book inside them."],
-	["bg-coral", "Your call", "Every job arrives as a request with the service, time and address. Accept it or decline it."],
+	["bg-sage", "Your hours", "Set the days and times you work. Customers can only book inside them."],
+	["bg-peach", "Your call", "Every job arrives as a request with the service, time and address. Accept it or decline it."],
 	["bg-butter", "Your price", "Charge what the work is worth for each service, and change it whenever you like."],
-	["bg-lilac", "Your record", "Only customers with a completed booking can review you, so ratings reflect real jobs."],
+	["bg-azure", "Your record", "Only customers with a completed booking can review you, so ratings reflect real jobs."],
 ];
 
 export default function WorkWUs() {
@@ -18,23 +18,23 @@ export default function WorkWUs() {
 	const [trade, setTrade] = useState("plumbing");
 	return (
 		<section aria-labelledby="work-with-us-heading" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-			<div className="grid items-end gap-8 overflow-hidden rounded-[2.500rem] glass-deep px-6 pt-10 text-white sm:px-12 sm:pt-14 lg:grid-cols-[1fr_1.05fr]">
+			<div className="grid items-end gap-8 overflow-hidden rounded-[2.500rem] bg-azure px-6 pt-10 text-ink sm:px-12 sm:pt-14 lg:grid-cols-[1fr_1.05fr]">
 				<div className="self-center lg:pb-14">
 					<h2 id="work-with-us-heading" className="font-display text-4xl leading-[1.1] text-balance sm:text-6xl">Good at what you do? Open your shop.</h2>
 					<p className="mt-5 max-w-lg text-lg">List your services, set your prices and hours, and take the jobs you want near you. Joining is free.</p>
 					<div className="mt-7 grid max-w-lg gap-3 sm:grid-cols-2">
 						<label className="font-semibold">Name on the sign
-							<input value={name} onChange={(event) => setName(event.target.value)} maxLength={28} placeholder="Your name" autoComplete="off" className="mt-1.5 min-h-12 w-full rounded-full border border-white bg-white px-5 font-normal text-ink placeholder:text-ink-3 focus-visible:outline-butter" />
+							<input value={name} onChange={(event) => setName(event.target.value)} maxLength={28} placeholder="Your name" autoComplete="off" className="mt-1.5 min-h-12 w-full rounded-full border border-white bg-white px-5 font-normal text-ink placeholder:text-ink-3" />
 						</label>
 						<label className="font-semibold">Your trade
-							<select value={trade} onChange={(event) => setTrade(event.target.value)} className="mt-1.5 min-h-12 w-full rounded-full border border-white bg-white px-4 font-normal text-ink focus-visible:outline-butter">
+							<select value={trade} onChange={(event) => setTrade(event.target.value)} className="mt-1.5 min-h-12 w-full rounded-full border border-white bg-white px-4 font-normal text-ink">
 								{TRADES.map(([slug, label]) => <option key={slug} value={slug}>{label}</option>)}
 							</select>
 						</label>
 					</div>
 					<div className="mt-5 flex flex-wrap items-center gap-3">
-						<Button to="/apply-now" state={{ name: name.trim(), service: trade }} variant="secondary" size="lg">Apply now</Button>
-						<Button to="/help" size="lg" className="!border-white/50 !bg-white/10 !shadow-none backdrop-blur-sm hover:!bg-white/20">Ask a question</Button>
+						<Button to="/apply-now" state={{ name: name.trim(), service: trade }} size="lg">Apply now</Button>
+						<Button to="/help" variant="secondary" size="lg">Ask a question</Button>
 					</div>
 					<p className="mt-4 text-[15px]">Have your ID document ready. An admin reviews it before your profile goes live.</p>
 				</div>

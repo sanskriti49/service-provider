@@ -993,7 +993,7 @@ export default function ApplyProvider() {
 																onClick={() => toggleDayAvailability(d.id)}
 																className={`flex h-13 sm:h-14 flex-col items-center justify-center rounded-xl border text-sm font-bold transition-all ${focusRing} ${
 																	on
-																		? "border-genie/50 bg-genie text-white shadow-soft"
+																		? "picked"
 																		: "border-line bg-sheet text-ink-2 hover:border-genie/50"
 																}`}
 															>

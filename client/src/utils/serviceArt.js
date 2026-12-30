@@ -1,10 +1,9 @@
 /** Panel colour behind each service's drawing in public/images/town. */
 const PANELS = {
-	"bg-azure": ["house-cleaning", "painting", "nutritionist", "mens-haircut", "waxing"],
-	"bg-mint": ["plumbing", "cooking-help", "driver-service", "child-tutoring", "womens-hair-spa", "shaving", "facial", "any-service"],
-	"bg-lilac": ["electrical-repair", "moving-help", "laundry", "womens-haircut", "makeup", "massage"],
-	"bg-butter": ["appliance-repair", "gardening", "babysitting", "mens-hair-spa", "eyebrow-threading", "nail-studio"],
-	"bg-coral": ["computer-tech-repair", "pest-control", "yoga-instructor", "bridal-makeup", "mehndi"],
+	"bg-azure": ["electrical-repair", "moving-help", "driver-service", "babysitting", "womens-haircut", "shaving", "facial", "massage"],
+	"bg-sage": ["house-cleaning", "computer-tech-repair", "gardening", "laundry", "nutritionist", "mens-hair-spa", "eyebrow-threading", "waxing"],
+	"bg-butter": ["cooking-help", "child-tutoring", "mens-haircut", "makeup", "mehndi", "any-service"],
+	"bg-peach": ["plumbing", "appliance-repair", "painting", "pest-control", "yoga-instructor", "womens-hair-spa", "bridal-makeup", "nail-studio"],
 };
 const PANEL_FOR = Object.fromEntries(Object.entries(PANELS).flatMap(([panel, slugs]) => slugs.map((slug) => [slug, panel])));
 
@@ -15,5 +14,5 @@ export function serviceArt(service) {
 	const slug = service?.slug || slugify(service?.name || service?.service_name);
 	if (PANEL_FOR[slug]) return { src: `/images/town/${slug}.webp`, panel: PANEL_FOR[slug], drawn: true };
 	if (service?.image_url) return { src: service.image_url, panel: "bg-mist", drawn: false };
-	return { src: "/images/town/any-service.webp", panel: "bg-mint", drawn: true };
+	return { src: "/images/town/any-service.webp", panel: "bg-butter", drawn: true };
 }

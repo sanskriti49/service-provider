@@ -77,7 +77,7 @@ function FeedbackSheet({ onClose }) {
 						<legend className="font-semibold text-ink">What's it about?</legend>
 						<div className="mt-2.5 flex flex-wrap gap-2">
 							{CATEGORIES.map(([id, label]) => (
-								<button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)} className={`min-h-11 rounded-full px-4 text-[15px] font-semibold ${category === id ? "jelly bg-genie text-white" : "puff text-ink"}`}>{label}</button>
+								<button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)} className={`min-h-11 rounded-full px-4 text-[15px] font-semibold ${category === id ? "picked" : "puff text-ink"}`}>{label}</button>
 							))}
 						</div>
 					</fieldset>

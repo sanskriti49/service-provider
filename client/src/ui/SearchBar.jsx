@@ -7,6 +7,9 @@ import ServicePicture from "./ServicePicture";
 import { formatINR } from "../utils/format";
 import { matchServices } from "../utils/serviceSearch";
 
+// The examples only fit beside the button on wider screens.
+const wide = () => window.matchMedia("(min-width: 640px)").matches;
+
 export const SearchBar = () => {
 	const navigate = useNavigate();
 	const listId = useId();
@@ -65,12 +68,12 @@ export const SearchBar = () => {
 					onChange={(event) => { setQuery(event.target.value); setActiveIndex(-1); setOpen(true); }}
 					onFocus={() => setOpen(true)}
 					onKeyDown={onKeyDown}
-					placeholder="What needs doing?"
+					placeholder={wide() ? "Search for a service (e.g. cleaning, plumbing...)" : "Search for a service"}
 					aria-label="Search services"
 					aria-describedby="service-search-status"
 					aria-controls={showList ? listId : undefined}
 					aria-activedescendant={showList && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-					className={`h-full w-full rounded-full bg-transparent !shadow-none pl-12 ${text ? "pr-28" : "pr-16"} text-lg text-ink outline-none placeholder:text-ink-3 sm:pr-40`}
+					className={`h-full w-full rounded-full bg-transparent !shadow-none pl-12 ${text ? "pr-28 sm:pr-40" : "pr-16 sm:pr-32"} text-lg text-ink outline-none placeholder:text-ink-3 placeholder:text-ellipsis`}
 				/>
 				{query && (
 					<button type="button" aria-label="Clear search" onClick={() => { setQuery(""); setActiveIndex(-1); }}

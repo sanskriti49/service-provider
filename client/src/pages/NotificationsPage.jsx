@@ -372,13 +372,13 @@ export default function NotificationsPage() {
 									onClick={() => setActiveFilter(tab.id)}
 									className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
 										isActive
-											? "bg-genie text-white"
+											? "chosen"
 											: "text-ink-2 hover:text-ink hover:bg-mist"
 									}`}
 								>
 									<Icon
 										size={14}
-										className={isActive ? "text-white" : "text-ink-3"}
+										className={isActive ? "text-genie" : "text-ink-3"}
 									/>
 									<span>{tab.label}</span>
 									{tab.count > 0 && (

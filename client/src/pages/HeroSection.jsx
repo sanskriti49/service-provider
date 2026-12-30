@@ -51,7 +51,7 @@ export const HeroSection = () => (
 			<p className="mt-5 max-w-lg text-lg leading-relaxed text-ink-2 text-pretty">
 				Compare local professionals by price, rating and distance, then book a time that suits you.
 			</p>
-			<div className="mt-8 w-full max-w-xl"><SearchBar /></div>
+			<div className="mt-8 w-full max-w-2xl"><SearchBar /></div>
 			<div className="mt-3"><PopularServices /></div>
 		</div>
 	</section>

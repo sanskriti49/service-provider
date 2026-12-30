@@ -14,7 +14,7 @@ export function CategoryTabs({ categories, value, onChange }) {
 		<div role="group" aria-label="Filter services by category" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-3 sm:mx-0 sm:flex-wrap sm:px-0">
 			{categories.map((name) => (
 				<button key={name} type="button" aria-pressed={value === name} onClick={() => onChange(name)}
-					className={`min-h-11 shrink-0 rounded-full px-4 text-[15px] font-semibold ${value === name ? "jelly bg-genie text-white" : "puff text-ink"}`}>
+					className={`min-h-11 shrink-0 rounded-full px-4 text-[15px] font-semibold ${value === name ? "picked" : "puff text-ink"}`}>
 					{name}
 				</button>
 			))}

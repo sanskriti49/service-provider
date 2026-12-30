@@ -352,7 +352,7 @@ export default function ProviderReviews() {
 									onClick={() => setSelectedRating(f.key)}
 									className={`shrink-0 h-8 px-3.5 rounded-full text-sm font-medium transition-colors ${
 										active
-											? "jelly bg-genie text-white"
+											? "chosen"
 											: "text-ink-2 hover:text-ink"
 									}`}
 								>

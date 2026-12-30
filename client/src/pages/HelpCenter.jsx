@@ -652,7 +652,7 @@ const HelpCenter = () => {
 														onClick={() => setActiveTab(tab.key)}
 														className={`bricolage-grotesque text-sm sm:text-base font-bold px-5 py-2 rounded-full cursor-pointer transition-all ${focusRing} ${
 															on
-																? "bg-genie text-white"
+																? "chosen"
 																: "text-ink-2 hover:text-ink hover:bg-mist"
 														}`}
 													>
@@ -700,7 +700,7 @@ const HelpCenter = () => {
 																aria-controls={panelId}
 																className={`bricolage-grotesque w-full text-left rounded-xl px-3.5 py-3 text-[15px] sm:text-base leading-snug transition-all cursor-pointer flex items-center justify-between gap-3 ${focusRing} ${
 																	on
-																		? "jelly bg-genie text-white font-semibold"
+																		? "chosen font-semibold"
 																		: "text-ink font-medium hover:bg-genie-tint hover:text-ink"
 																}`}
 															>

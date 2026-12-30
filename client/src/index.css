@@ -42,6 +42,8 @@
 	--color-butter: #fde08a;
 	--color-lilac: #cdb5f0;
 	--color-azure: #bfe6f3;
+	--color-sage: #cfe5d2;
+	--color-peach: #ffcfb0;
 
 	/* Status */
 	--color-leaf: #1a7150;
@@ -90,9 +92,20 @@
 	backdrop-filter: blur(20px) saturate(1.7);
 }
 
-@utility nav-pill {
-	background: linear-gradient(180deg, rgb(222 208 255 / 0.95), rgb(238 230 255 / 0.9));
-	box-shadow: inset 0 2px 5px rgb(98 72 176 / 0.28), inset 0 -1px 0 #fff;
+/* Where you are: the current tab or menu item. A quiet lilac pill, so the solid
+   violet is left for the one thing to press. */
+@utility chosen {
+	background: var(--color-genie-tint);
+	box-shadow: inset 0 0 0 1px rgb(106 52 200 / 0.14);
+	color: var(--color-genie-deep);
+}
+
+/* What you picked from a set of raised chips: outlined, so it still reads without colour. */
+@utility picked {
+	border: 1px solid var(--color-genie);
+	background: var(--color-genie-tint);
+	box-shadow: inset 0 0 0 1px var(--color-genie);
+	color: var(--color-genie-deep);
 }
 
 .nav-balloon {
@@ -110,26 +123,9 @@
 	.nav-balloon { animation: none; }
 }
 
-/* Coloured glass: pair with a town colour. */
+/* A flat coloured panel: pair with a town colour. */
 @utility glass-tint {
-	border: 1px solid rgb(255 255 255 / 0.85);
-	background-image:
-		radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / 0.62), transparent 60%),
-		linear-gradient(160deg, rgb(255 255 255 / 0.2), transparent 50%, rgb(98 72 176 / 0.12));
-	box-shadow:
-		0 0 0 1px rgb(98 72 176 / 0.08),
-		0 24px 44px -26px rgb(76 49 160 / 0.5),
-		inset 0 1px 0 rgb(255 255 255 / 0.95);
-}
-
-/* Violet glass for the one panel that carries white text. */
-@utility glass-deep {
-	border: 1px solid rgb(255 255 255 / 0.35);
-	background:
-		radial-gradient(60% 90% at 100% 0%, rgb(234 116 160 / 0.5), transparent 70%),
-		radial-gradient(50% 80% at 60% 110%, rgb(80 150 230 / 0.45), transparent 70%),
-		linear-gradient(150deg, #6d38cb, #451f8c);
-	box-shadow: 0 0 0 1px rgb(69 31 140 / 0.35), 0 36px 60px -30px rgb(69 31 140 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.5);
+	box-shadow: 0 1px 2px rgb(43 17 69 / 0.08);
 }
 
 /* A raised white control. */
@@ -158,17 +154,16 @@
 /* A raised coloured control: set the colour with a background utility. */
 @utility jelly {
 	border: 1px solid rgb(255 255 255 / 0.28);
-	background-image: linear-gradient(180deg, rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.02) 48%, rgb(30 0 80 / 0.16));
-	box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.6), inset 0 -4px 8px -3px rgb(30 0 80 / 0.35), 0 10px 20px -8px rgb(76 35 152 / 0.65);
+	box-shadow: 0 4px 10px -6px rgb(43 17 69 / 0.5);
 	transition: box-shadow 160ms ease, transform 160ms ease, background-color 160ms ease;
 
 	&:hover:not(:disabled) {
-		box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.7), inset 0 -4px 8px -3px rgb(30 0 80 / 0.35), 0 16px 26px -10px rgb(76 35 152 / 0.75);
+		box-shadow: 0 8px 14px -8px rgb(43 17 69 / 0.5);
 		transform: translateY(-1px);
 	}
 
 	&:active:not(:disabled) {
-		box-shadow: inset 0 4px 10px rgb(30 0 80 / 0.5), 0 2px 4px -2px rgb(76 35 152 / 0.5);
+		box-shadow: inset 0 2px 5px rgb(30 0 80 / 0.35);
 		transform: translateY(1px);
 	}
 }
@@ -234,40 +229,18 @@
 		-webkit-font-smoothing: antialiased;
 	}
 
-	/* The landing page's sky sits behind every screen, with its town along the
-	   bottom for the glass to frost. Fixed layers rather than
+	/* A pale sky behind every screen. A fixed layer rather than
 	   background-attachment, which iOS ignores. */
-	body::before,
-	body::after {
+	body::before {
 		content: "";
 		position: fixed;
 		inset: 0;
 		z-index: -2;
 		pointer-events: none;
-	}
-
-	body::before {
 		background:
-			radial-gradient(38rem 30rem at 88% 12%, rgb(251 179 162 / 0.38), transparent 70%),
-			radial-gradient(42rem 34rem at 6% 78%, rgb(143 227 197 / 0.34), transparent 70%),
-			radial-gradient(46rem 34rem at 96% 92%, rgb(160 126 240 / 0.34), transparent 70%),
+			radial-gradient(42rem 34rem at 6% 78%, rgb(143 227 197 / 0.2), transparent 70%),
+			linear-gradient(rgb(251 250 253 / 0.72), rgb(251 250 253 / 0.72)),
 			var(--color-paper) url("/images/background.webp") center / cover no-repeat;
-	}
-
-	body::after {
-		top: auto;
-		z-index: -1;
-		height: min(30rem, 62vh);
-		opacity: 0.42;
-		background: url("/images/hero-pattern.webp") center bottom / max(100%, 99rem) auto no-repeat;
-		/* Fainter behind the reading column than at the edges. */
-		mask-image: linear-gradient(to bottom, transparent, #000 60%), linear-gradient(to right, #000, rgb(0 0 0 / 0.4) 22%, rgb(0 0 0 / 0.4) 78%, #000);
-		mask-composite: intersect;
-	}
-
-	/* The landing page draws the town itself, in full colour. */
-	body:has(.hero-title)::after {
-		display: none;
 	}
 
 	/* Fields are pressed into the glass rather than drawn on it. */
@@ -277,8 +250,7 @@
 
 	/* Older dialogs style their buttons by colour alone; give them the same body. */
 	:is(button, a).bg-genie:not(.jelly) {
-		background-image: linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 50%, rgb(30 0 80 / 0.14));
-		box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.55), 0 8px 16px -8px rgb(76 35 152 / 0.6);
+		box-shadow: 0 4px 10px -6px rgb(43 17 69 / 0.5);
 	}
 
 	h1,
@@ -389,6 +361,11 @@
 	to { left: 104%; }
 }
 
+/* The lamp on the sign-in pages is an SVG image, so it needs its own box to float in. */
+.auth-lamp {
+	transform-box: fill-box;
+}
+
 .no-scrollbar {
 	scrollbar-width: none;
 }
@@ -400,41 +377,13 @@
 /* ==========================================================================
    Brand Wordmark & Illustration
    ========================================================================== */
-.taskgenie-wordmark-accent {
-	--wordmark-violet: #7334b8;
-	--wordmark-lilac: #9250bb;
-	--wordmark-orchid: #ad4d91;
-	--wordmark-amber: #ad6c28;
-	color: var(--wordmark-violet);
-}
+/* Two flat colours from the lamp itself: violet enamel and brass. */
+.taskgenie-wordmark-accent--light { color: #dc7a00; }
+.taskgenie-wordmark-accent--dark { color: #ffc24d; }
 
-.taskgenie-wordmark-accent--dark {
-	--wordmark-violet: #e0c3ff;
-	--wordmark-lilac: #ccafff;
-	--wordmark-orchid: #edb7d8;
-	--wordmark-amber: #f5ce8c;
-}
-
-@supports ((background-clip: text) or (-webkit-background-clip: text)) {
-	.taskgenie-wordmark-accent {
-		background-image: linear-gradient(
-			105deg,
-			var(--wordmark-violet) 0%,
-			var(--wordmark-lilac) 34%,
-			var(--wordmark-orchid) 68%,
-			var(--wordmark-amber) 100%
-		);
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
-	}
-}
-
-@media (forced-colors: active) {
-	.taskgenie-wordmark-accent {
-		background-image: none;
-		color: CanvasText;
-	}
+/* The lamp is painted in soft pencil; lift it so it holds up at icon size. */
+.taskgenie-lamp-art {
+	filter: saturate(1.35) contrast(1.06);
 }
 
 /* Animate only the illustration; the wordmark and reserved layout stay still. */

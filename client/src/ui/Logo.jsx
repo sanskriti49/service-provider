@@ -5,12 +5,12 @@ import { Link } from "react-router-dom";
  *
  * Consistent across Landing, Admin Dashboard, Provider Dashboard, Auth, and Footer:
  * - Illustrated floating lamp with reduced-motion-aware animation
- * - Original Lobster Two lettering with an ink, orchid, and amber palette
+ * - Original Lobster Two lettering with the lamp's violet and brass
  * - Harmonious theme variants (dark/light/primary)
  * - Optional link wrapping
  */
 export default function Logo({
-	size = "md", // "xs" | "sm" | "md" | "lg" | "xl" | number
+	size = "md", // "xs" | "sm" | "md" | "lg" | "xl" | "hero" | number
 	variant = "full", // "full" | "icon" | "wordmark"
 	theme = "dark", // "dark" | "light" | "primary"
 	to = null, // if provided, wraps in React Router <Link>
@@ -23,7 +23,8 @@ export default function Logo({
 		sm: { icon: "h-7 w-7", text: "text-xl", imgSize: 28 },
 		md: { icon: "h-8 w-8", text: "text-2xl", imgSize: 32 },
 		lg: { icon: "h-10 w-10", text: "text-3xl", imgSize: 40 },
-		xl: { icon: "h-12 w-12 sm:h-14 sm:w-14", text: "text-3xl sm:text-4xl", imgSize: 44 },
+		xl: { icon: "h-12 w-12 sm:h-14 sm:w-14", text: "text-3xl sm:text-4xl", imgSize: 56 },
+		hero: { icon: "h-12 w-12 xl:h-16 xl:w-16", text: "text-[1.8rem] xl:text-[2.75rem]", imgSize: 64 },
 	};
 
 	const resolvedSize =
@@ -43,11 +44,11 @@ export default function Logo({
 			suffix: "taskgenie-wordmark-accent--dark",
 		},
 		light: {
-			prefix: "text-[#2f184b]",
+			prefix: "text-[#4a1fa8]",
 			suffix: "taskgenie-wordmark-accent--light",
 		},
 		primary: {
-			prefix: "text-[#2f184b]",
+			prefix: "text-[#4a1fa8]",
 			suffix: "taskgenie-wordmark-accent--light",
 		},
 	};
@@ -81,12 +82,8 @@ export default function Logo({
 			style={resolvedSize.customTextStyle}
 		>
 			<span className={currentTheme.prefix}>Task</span>
-			{/*
-			  We use inline-block with pl-2 -ml-2 and pr-1 so the calligraphic left swash/loop
-			  of capital 'G' in Lobster Two is never clipped by the CSS background-clip: text box!
-			*/}
 			<span
-				className={`taskgenie-wordmark-accent inline-block pl-2 -ml-2 pr-1.5 py-0.5 ${currentTheme.suffix}`}
+				className={`taskgenie-wordmark-accent ${currentTheme.suffix}`}
 			>
 				Genie
 			</span>

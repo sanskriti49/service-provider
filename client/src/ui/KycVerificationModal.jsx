@@ -169,7 +169,7 @@ function KycSheet({ onClose, onKycUpdated }) {
 						<div className="mt-2.5 grid grid-cols-2 gap-2">
 							{DOC_TYPES.map((option) => (
 								<button key={option.id} type="button" aria-pressed={type === option.id} disabled={uploading.front || uploading.back} onClick={() => { setType(option.id); setError(""); }}
-									className={`min-h-12 rounded-2xl px-3 text-[15px] font-semibold ${type === option.id ? "jelly bg-genie text-white" : "puff text-ink"}`}>{option.label}</button>
+									className={`min-h-12 rounded-2xl px-3 text-[15px] font-semibold ${type === option.id ? "picked" : "puff text-ink"}`}>{option.label}</button>
 							))}
 						</div>
 					</fieldset>

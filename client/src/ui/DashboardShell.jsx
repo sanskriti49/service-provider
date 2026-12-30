@@ -14,7 +14,7 @@ const Count = ({ value }) => value > 0 && <span className="ml-auto flex h-5 min-
 
 const NavItem = ({ to, end, icon: Icon, label, badge, onClick }) => (
 	<NavLink to={to} end={end} onClick={onClick}
-		className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-full px-4 text-[15px] font-semibold transition-colors ${isActive ? "jelly bg-genie text-white" : "border border-transparent text-ink-2 hover:bg-white/70 hover:text-ink"}`}>
+		className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-full border border-transparent px-4 text-[15px] font-semibold transition-colors ${isActive ? "chosen" : "text-ink-2 hover:bg-white/70 hover:text-ink"}`}>
 		<Icon size={18} aria-hidden="true" />{label}<Count value={badge} />
 	</NavLink>
 );
@@ -33,7 +33,6 @@ function Sidebar({ user, nav, accountNav, label, notifications, onNavigate, onSi
 				{accountNav.map((item) => <NavItem key={item.to} {...item} onClick={onNavigate} />)}
 				<NavItem to="/help" icon={LifeBuoy} label="Help" onClick={onNavigate} />
 			</nav>
-			<div aria-hidden="true" className="skyline h-14 shrink-0" />
 			<div className="p-3">
 				<div className="flex items-center gap-3 px-2 py-2">
 					<Avatar name={user?.name || "?"} photo={user?.photo} size="h-11 w-11" />

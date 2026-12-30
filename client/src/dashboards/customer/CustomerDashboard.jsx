@@ -8,7 +8,6 @@ import { formatDay, formatINR, formatTime, bookingStart, relativeDay } from "../
 import { activeCode, ACTIVE_STATUSES, displayStatus } from "../../utils/bookingStatus";
 import DashboardShell from "../../ui/DashboardShell";
 import CodeBlock from "../../ui/CodeBlock";
-import ServiceIllustration from "../../ui/ServiceIllustration";
 import { SearchBar } from "../../ui/SearchBar";
 import { Avatar, BookingTrack, Button, ErrorState, Skeleton, Slip, StatusPill } from "../../ui/kit";
 
@@ -111,12 +110,12 @@ function Overview({ user, upcoming, past, stats, recovery }) {
 
 	return (
 		<div className="space-y-10">
-			<header className="grid items-end gap-x-6 overflow-hidden rounded-[2rem] glass-tint bg-azure px-6 pt-7 sm:grid-cols-[1fr_auto] sm:px-10 sm:pt-6">
-				<div className="self-center sm:pb-6">
+			<header className="relative isolate flex min-h-80 overflow-hidden rounded-[2rem] bg-[#cfe5d2] px-6 pt-7 sm:min-h-72 sm:items-center sm:px-10 sm:py-8">
+				<img src="/images/rooms/window.webp" alt="" width="1350" height="750" className="absolute bottom-0 right-0 -z-10 h-48 w-auto max-w-none sm:h-[78%] xl:h-full" />
+				<div className="sm:max-w-[52%]">
 					<h1 className="text-4xl leading-tight text-ink sm:text-5xl">Hello{firstName ? `, ${firstName}` : ""}</h1>
 					<p className="mt-2 text-lg text-ink">{summary}</p>
 				</div>
-				<ServiceIllustration scene="home" priority className="-mb-5 h-auto w-56 shrink-0 justify-self-end sm:w-72" />
 			</header>
 
 			{attention.length > 0 && (
@@ -136,7 +135,7 @@ function Overview({ user, upcoming, past, stats, recovery }) {
 			{next ? <NextBooking booking={next} /> : (
 				<section className="rounded-3xl glass p-5 sm:p-8">
 					<h2 className="text-2xl text-ink font-display">What needs doing?</h2>
-					<div className="mt-4 max-w-xl"><SearchBar /></div>
+					<div className="mt-4 max-w-2xl"><SearchBar /></div>
 					<Button to="/services" variant="quiet" className="-ml-5">See all services and prices</Button>
 				</section>
 			)}

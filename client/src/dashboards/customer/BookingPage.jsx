@@ -148,7 +148,7 @@ function DayChip({ day, selected, onSelect }) {
 	const full = day.count === 0;
 	return (
 		<button type="button" aria-pressed={selected} disabled={full} onClick={() => onSelect(day.date)}
-			className={`flex w-[76px] shrink-0 snap-start flex-col items-center rounded-xl border py-2.5 ${selected ? "jelly bg-genie text-white" : full ? "border-line bg-mist text-ink-3" : "puff text-ink"}`}>
+			className={`flex w-[76px] shrink-0 snap-start flex-col items-center rounded-xl border py-2.5 ${selected ? "picked" : full ? "border-line bg-mist text-ink-3" : "puff text-ink"}`}>
 			<span className="text-xs">{dayTag(day.date, day.weekday)}</span>
 			<span className="text-xl font-bold leading-snug">{day.day}</span>
 			<span className="text-xs">{full ? "Full" : day.month}</span>
@@ -159,7 +159,7 @@ function DayChip({ day, selected, onSelect }) {
 function SlotButton({ slot, selected, onSelect }) {
 	return (
 		<button type="button" aria-pressed={selected} onClick={() => onSelect(slot)}
-			className={`min-h-11 rounded-xl border px-2 text-[15px] font-semibold ${selected ? "jelly bg-genie text-white" : "puff text-ink"}`}>
+			className={`min-h-11 rounded-xl border px-2 text-[15px] font-semibold ${selected ? "picked" : "puff text-ink"}`}>
 			{formatRange(slot.start, slot.end)}
 		</button>
 	);

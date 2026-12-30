@@ -536,7 +536,7 @@ const ProviderCard = ({
 								<div role="group" aria-label="Day" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 pt-0.5 sm:-mx-5 sm:px-5">
 									{validDates.map((date) => (
 										<button key={date} type="button" aria-pressed={selectedDateStr === date} onClick={() => setSelectedDateStr(date)}
-											className={`min-h-14 min-w-[4.5rem] shrink-0 rounded-xl border px-3 text-center leading-tight transition-colors ${selectedDateStr === date ? "border-genie bg-genie text-white" : "border-line-2 text-ink hover:border-genie"}`}>
+											className={`min-h-14 min-w-[4.5rem] shrink-0 rounded-xl border px-3 text-center leading-tight transition-colors ${selectedDateStr === date ? "picked" : "border-line-2 text-ink hover:border-genie"}`}>
 											<span className="block text-sm">{formatDay(date, { weekday: "short" })}</span>
 											<span className="block font-bold">{formatDay(date, { day: "numeric", month: "short" })}</span>
 										</button>
@@ -551,7 +551,7 @@ const ProviderCard = ({
 												<div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6">
 													{slots.map((slot) => (
 														<button key={slot.start} type="button" aria-pressed={selectedTime?.start === slot.start} aria-label={`${formatTime(slot.start)} - ${formatTime(slot.end)}`} onClick={() => setSelectedTime(slot)}
-															className={`min-h-11 rounded-lg border text-[15px] font-semibold transition-colors ${selectedTime?.start === slot.start ? "border-genie bg-genie text-white" : "border-line-2 text-ink hover:border-genie hover:text-genie-deep"}`}>
+															className={`min-h-11 rounded-lg border text-[15px] font-semibold transition-colors ${selectedTime?.start === slot.start ? "picked" : "border-line-2 text-ink hover:border-genie hover:text-genie-deep"}`}>
 															{formatTime(slot.start)}
 														</button>
 													))}

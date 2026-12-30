@@ -166,7 +166,7 @@ function Today({ user, stats, jobs, earnings, loadError, onRetry, onUpdated, onO
 
 	return (
 		<div className="space-y-10">
-			<header className="grid items-end gap-x-6 overflow-hidden rounded-[2rem] glass-tint bg-coral px-6 pt-7 sm:grid-cols-[1fr_auto] sm:px-10 sm:pt-6">
+			<header className="grid items-end gap-x-6 overflow-hidden rounded-[2rem] bg-peach px-6 pt-7 sm:grid-cols-[1fr_auto] sm:px-10 sm:pt-6">
 				<div className="self-center sm:pb-6">
 					<h1 className="text-4xl leading-tight text-ink sm:text-5xl">Hello{user?.name ? `, ${user.name.split(" ")[0]}` : ""}</h1>
 					<p className="mt-2 text-lg text-ink">{summary ? `${summary}.` : later.length ? `Nothing today. Your next job is ${relativeDay(later[0].date) === "Tomorrow" ? "tomorrow" : `on ${relativeDay(later[0].date)}`} at ${formatTime(later[0].start_time)}.` : "No jobs lined up yet."}</p>

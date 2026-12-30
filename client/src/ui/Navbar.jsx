@@ -49,7 +49,7 @@ function useScrollPlace(pathname) {
 /** The lit pill behind an item, and the balloon that drifts along under the bar to follow it. */
 const Marker = () => (
 	<>
-		<motion.span layoutId="nav-pill" className="absolute inset-0 -z-10 rounded-full nav-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} />
+		<motion.span layoutId="nav-pill" className="absolute inset-0 -z-10 rounded-full chosen" transition={{ type: "spring", stiffness: 420, damping: 34 }} />
 		<motion.span layoutId="nav-balloon" aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full -ml-3 mt-1 w-6" transition={{ type: "spring", stiffness: 130, damping: 15 }}>
 			<img src="/images/town/balloon-1.webp" alt="" width="240" height="340" className="nav-balloon w-full" />
 		</motion.span>
@@ -188,8 +188,8 @@ export default function Navbar() {
 			<div className="pointer-events-none sticky top-0 z-50 w-full px-3 pt-3 sm:px-5">
 				<div className="relative z-50 mx-auto flex h-16 items-center justify-between sm:max-w-xl lg:w-fit lg:max-w-full lg:gap-3 xl:gap-6">
 					{/* The logo stands on its own; it only gets a backing once the page scrolls under it. */}
-					<div className={`pointer-events-auto relative flex h-14 items-center px-2 sm:px-3 before:absolute before:inset-0 before:-z-10 before:rounded-full before:transition-opacity before:duration-300 before:island ${moved && !menuOpen ? "before:opacity-100" : "before:opacity-0"}`}>
-						<Logo to="/" size="md" theme="primary" />
+					<div className={`pointer-events-auto relative flex h-16 items-center px-2 sm:px-3 before:absolute before:inset-0 before:-z-10 before:rounded-full before:transition-opacity before:duration-300 before:island ${moved && !menuOpen ? "before:opacity-100" : "before:opacity-0"}`}>
+						<Logo to="/" size={location.pathname === "/" ? "hero" : "lg"} theme="primary" />
 					</div>
 					<div className="pointer-events-auto flex h-full items-center gap-1.5 rounded-full px-1.5 island sm:gap-2 sm:px-2.5 lg:gap-5 xl:gap-9">
 						<DesktopLinks active={active} />

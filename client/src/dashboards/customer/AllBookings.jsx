@@ -388,14 +388,14 @@ export default function AllBookings() {
 									onClick={() => changeTab(t.key)}
 									className={`relative h-10 flex-1 whitespace-nowrap px-2 rounded-full text-xs sm:flex-none sm:px-5 sm:text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-genie ${
 										on
-											? "text-white font-semibold"
+											? "text-genie-deep font-semibold"
 											: "text-ink-2 hover:text-ink"
 									}`}
 								>
 									{on && (
 										<motion.span
 											layoutId="bookings-tab-pill"
-											className="absolute inset-0 rounded-full jelly bg-genie"
+											className="absolute inset-0 rounded-full chosen"
 											transition={{
 												type: "spring",
 												stiffness: 500,

@@ -83,7 +83,7 @@ export default function ProviderBookings() {
 				<div role="tablist" aria-label="Bookings" className="inline-flex self-start rounded-full well p-1">
 					{TABS.map(([key, label]) => (
 						<button key={key} type="button" role="tab" aria-selected={activeTab === key} onClick={() => { if (key !== activeTab) { setBookings([]); setActiveTab(key); setPage(1); } }}
-							className={`min-h-10 rounded-full px-5 text-[15px] font-semibold transition-colors ${activeTab === key ? "jelly bg-genie text-white" : "border border-transparent text-ink-2 hover:text-ink"}`}>{label}</button>
+							className={`min-h-10 rounded-full px-5 text-[15px] font-semibold transition-colors ${activeTab === key ? "chosen" : "text-ink-2 hover:text-ink"}`}>{label}</button>
 					))}
 				</div>
 				<div className="flex gap-2">

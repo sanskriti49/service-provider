@@ -119,7 +119,7 @@ export default function ReviewModal({
 					<div className="mt-2 flex flex-wrap gap-2">
 						{SUGGESTED_TAGS.map((tag) => (
 							<button key={tag} type="button" aria-pressed={selectedTags.includes(tag)} onClick={() => toggleTag(tag)}
-								className={`min-h-10 rounded-full border px-4 text-[15px] font-semibold ${selectedTags.includes(tag) ? "border-genie bg-genie text-white" : "border-line-2 text-ink-2 hover:border-genie hover:text-genie-deep"}`}>{tag}</button>
+								className={`min-h-10 rounded-full border px-4 text-[15px] font-semibold ${selectedTags.includes(tag) ? "picked" : "border-line-2 text-ink-2 hover:border-genie hover:text-genie-deep"}`}>{tag}</button>
 						))}
 					</div>
 				</div>

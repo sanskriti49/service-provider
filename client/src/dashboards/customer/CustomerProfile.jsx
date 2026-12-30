@@ -260,7 +260,7 @@ function UpNextCard({ booking, loading }) {
 	const provider = booking.provider?.name || booking.provider_name;
 
 	return (
-		<div className="relative overflow-hidden h-full flex flex-col justify-between gap-6 rounded-3xl glass-tint bg-lilac p-6">
+		<div className="relative overflow-hidden h-full flex flex-col justify-between gap-6 rounded-3xl glass-tint bg-sage p-6">
 			<div className="relative">
 				<div className="flex items-center justify-between gap-3">
 					<p className="inline-flex items-center gap-2 text-sm font-medium text-genie">

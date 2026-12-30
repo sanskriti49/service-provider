@@ -224,7 +224,7 @@ export default function ProviderServices() {
 			<div role="tablist" aria-label="Services" className="inline-flex rounded-full well p-1">
 				{[["active", "Yours", myServices.length], ["explore", "Add more", discoverableServices.length]].map(([key, label, count]) => (
 					<button key={key} type="button" role="tab" aria-selected={activeTab === key} onClick={() => setActiveTab(key)}
-						className={`min-h-10 rounded-full px-5 text-[15px] font-semibold transition-colors ${activeTab === key ? "jelly bg-genie text-white" : "border border-transparent text-ink-2 hover:text-ink"}`}>{label} ({count})</button>
+						className={`min-h-10 rounded-full px-5 text-[15px] font-semibold transition-colors ${activeTab === key ? "chosen" : "text-ink-2 hover:text-ink"}`}>{label} ({count})</button>
 				))}
 			</div>
 
@@ -289,7 +289,7 @@ export default function ProviderServices() {
 								<div className="mt-2 grid grid-cols-7 gap-1.5">
 									{DAYS_OF_WEEK.map((day) => (
 										<button key={day.value} type="button" aria-pressed={selectedDays.includes(day.value)} onClick={() => toggleDaySelection(day.value)}
-											className={`min-h-11 rounded-lg border text-sm font-semibold ${selectedDays.includes(day.value) ? "jelly bg-genie text-white" : "puff text-ink-2 hover:border-genie"}`}>{day.label}</button>
+											className={`min-h-11 rounded-lg border text-sm font-semibold ${selectedDays.includes(day.value) ? "picked" : "puff text-ink-2 hover:border-genie"}`}>{day.label}</button>
 									))}
 								</div>
 							</fieldset>
