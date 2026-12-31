@@ -105,6 +105,24 @@ links use the same idea and work once even when used eight times together.
 after 72 bytes, so longer passwords are refused instead of silently cut. Codes are short, so
 they're stored with a keyed HMAC; reset tokens are 256 random bits, so SHA-256 is enough.
 
+**An admin's password leaks. Then what?** It isn't enough: admins also need a code from an
+authenticator app (TOTP, RFC 6238). After the password the API returns a five-minute
+challenge, not a session, and it can't be used as one. The rule sits in the shared sign-in
+check and in the socket handshake, so a new route can't forget it.
+*Code:* `services/twoFactor.js`. *Libraries:* `otpauth`, `qrcode`.
+
+**Someone sees the code over my shoulder.** It's already used. The database remembers the
+newest 30-second step and accepts only a later one, in the same `UPDATE`, so five requests with
+one code let one in. Five wrong tries lock it for 15 minutes.
+
+**Why encrypt that secret when you hash passwords?** A hash only lets you compare. Making the
+expected code needs the secret itself, so it's encrypted (AES-256-GCM) with a key that isn't
+in the database, and tied to its owner so it can't be copied to another row. Recovery codes
+are only compared, so they're hashed.
+
+**Why not SMS?** Numbers get hijacked and every message costs money. Passkeys would be better
+still, because a fake site can't collect them the way it can a code.
+
 **What stops an admin from abusing access?** Every change an admin makes is written to
 `admin_audit_log` *before* it runs, and doesn't run if that fails. A trigger refuses edits
 and deletes. Passwords and codes are hidden.
@@ -176,6 +194,21 @@ traffic?" and does.
 
 ## Scaling
 
+**How much can it take?** Measured with `server/scripts/loadTest.js`: one instance with
+PostgreSQL, Redis and the load generator sharing 4 cores, 2,000 providers, 5,000 customers.
+
+| | At once | Requests/s | Middle | 99th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| Search nearby | 50 | 1,305 | 35 ms | 64 ms |
+| Make a booking | 50 | 351 | 138 ms | 208 ms |
+| Mixed visit | 100 | 940 | 126 ms | 211 ms |
+| Mixed visit | 400 | 620 | 71 ms | 3,686 ms |
+
+It levels off near 940 a second. At 400 at once it's past its limit: about two in three
+requests got a quick `503` with `Retry-After`, nothing crashed, and there were no double
+bookings. "At once" means requests with no pause between them, not people. A small hosted
+instance will manage less, so run it yourself and quote your own numbers.
+
 **10x the traffic?** Add API instances; they share nothing but PostgreSQL and Redis. The limit
 is database connections (instances x `DB_POOL_MAX`), so next a pooler, then a read replica for
 search.
@@ -194,10 +227,10 @@ captcha. Races are tested against a real PostgreSQL, because a mock can't lose a
   lookup was already running, a stopped session can last up to 30 seconds more.
 - New email addresses aren't confirmed at sign-up, only when Google, a reset link or an email
   change proves them.
-- Admins have no second factor, and one admin can do everything. The log shows it afterwards;
-  it doesn't prevent it.
+- One admin can do everything. The log shows it afterwards; it doesn't prevent it.
+- A code from an app can still be phished by a fake site that passes it on at once.
 - Viewing sensitive data isn't in the audit log, only changing it.
 - The API docs cover the main routes. A test checks that every documented route exists, not
   that every field matches.
-- Tests prove correctness, not capacity. I haven't load-tested production, and real Razorpay
-  money has not moved through it.
+- The load test ran on one machine with everything on it, not on production, and real Razorpay
+  money has not moved through the app.

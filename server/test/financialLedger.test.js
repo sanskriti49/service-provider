@@ -312,6 +312,7 @@ test("financialLedger: settlement and earnings routes enforce strict RBAC and la
 	});
 	for (const [id, role] of [["33333333-3333-4333-8333-333333333333", "customer"], ["11111111-1111-4111-8111-111111111111", "provider"], ["99999999-9999-4999-8999-999999999999", "admin"]]) {
 		require("../utils/cache").set(`auth_user:${id}`, { id, role }, 60000);
+		require("../utils/cache").set(`auth_session:s-${id}`, { id: `s-${id}`, user_id: id, two_factor_at: new Date() }, 60000);
 	}
 	const adminRoutes = loadWithStubs("../routes/adminRoutes.js", {
 		"../middleware/adminAudit": (_req, _res, next) => next(),
@@ -337,7 +338,7 @@ test("financialLedger: settlement and earnings routes enforce strict RBAC and la
 		const baseUrl = `http://127.0.0.1:${port}`;
 		const customerToken = jwt.sign({ id: "33333333-3333-4333-8333-333333333333", role: "customer" }, process.env.JWT_SECRET);
 		const providerToken = jwt.sign({ id: "11111111-1111-4111-8111-111111111111", role: "provider" }, process.env.JWT_SECRET);
-		const adminToken = jwt.sign({ id: "99999999-9999-4999-8999-999999999999", role: "admin" }, process.env.JWT_SECRET);
+		const adminToken = jwt.sign({ id: "99999999-9999-4999-8999-999999999999", role: "admin", sid: "s-99999999-9999-4999-8999-999999999999" }, process.env.JWT_SECRET);
 
 		const provSettleRes = await fetch(`${baseUrl}/api/admin/settlements`, {
 			method: "POST",

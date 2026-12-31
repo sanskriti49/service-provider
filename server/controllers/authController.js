@@ -7,6 +7,7 @@ const eventQueue = require("../utils/eventQueue");
 const logger = require("../utils/logger");
 const sendEmail = require("../utils/sendEmail");
 const sessions = require("../services/sessions");
+const twoFactor = require("../services/twoFactor");
 const { formatName } = require("../utils/formatName");
 const { kycStatusSql } = require("../utils/kycStatus");
 const { normalizeEmail } = require("../utils/normalizeEmail");
@@ -55,7 +56,51 @@ async function login(req, res) {
 	if (!await matches(req.body.password, user?.password)) {
 		return res.status(401).json({ error: "That email and password don't match. If you joined with Google, use the Google button." });
 	}
+	const challenge = await twoFactor.challengeFor(user);
+	if (challenge) return res.json({ two_factor_required: true, challenge });
 	res.json({ message: "Login success", token: await sessions.startSession(user, req), user: safeUser(user) });
+}
+
+async function finishLogin(req, res) {
+	const user = await twoFactor.userFromChallenge(req.body.challenge);
+	if (!user) return res.status(401).json({ error: "That took too long. Sign in again.", code: "CHALLENGE_EXPIRED" });
+	if (!await twoFactor.verify(user.id, req.body.code)) return res.status(401).json({ error: "That code didn't work. Wait for the next one and try again." });
+	res.json({ message: "Login success", token: await sessions.startSession(user, req, db, { twoFactor: true }), user: safeUser(user) });
+}
+
+async function twoFactorStatus(req, res) {
+	res.json({ ...await twoFactor.status(req.user.id), passed: req.twoFactor, has_password: (await db.query("SELECT password <> $2 AS yes FROM users WHERE id = $1", [req.user.id, GOOGLE_ONLY])).rows[0].yes });
+}
+
+const adminsOnly = (req, res) => (req.user.role === "admin" ? false : res.status(403).json({ error: "Two-step sign-in is for administrators." }));
+
+async function setUpTwoFactor(req, res) {
+	if (adminsOnly(req, res)) return;
+	const { rows: [user] } = await db.query("SELECT * FROM users WHERE id = $1", [req.user.id]);
+	// Someone at an unlocked computer must not be able to connect their own phone.
+	if (user.password !== GOOGLE_ONLY && !await matches(req.body.password || "", user.password)) return res.status(400).json({ error: "That password isn't right." });
+	if ((await twoFactor.status(user.id)).enabled && !(req.body.code && await twoFactor.verify(user.id, req.body.code))) {
+		return res.status(400).json({ error: "Enter a code from your current app, or a recovery code." });
+	}
+	res.json(await twoFactor.begin(user));
+}
+
+async function confirmTwoFactor(req, res) {
+	if (adminsOnly(req, res)) return;
+	const { user } = req;
+	const done = await withTransaction(async (client) => {
+		const codes = await twoFactor.confirm(user.id, req.body.code, client);
+		if (!codes) return null;
+		// Every other session began without the second step, or with the old phone.
+		const ended = await sessions.revokeAll(user.id, { client, except: req.sessionId });
+		if (req.sessionId) await client.query("UPDATE user_sessions SET two_factor_at = clock_timestamp() WHERE id = $1", [req.sessionId]);
+		await alertOwner(client, user.email, "Two-step sign-in was set up", "An authenticator app was just connected to your administrator account, and other devices were signed out.");
+		return { codes, ended, token: req.sessionId ? undefined : await sessions.startSession(user, req, client, { twoFactor: true }) };
+	});
+	if (!done) return res.status(400).json({ error: "That code didn't work. Check your phone's clock and try the next one." });
+	sessions.forget(user.id, done.ended, { legacy: true });
+	sessions.refresh(req.sessionId);
+	res.json({ recovery_codes: done.codes, token: done.token });
 }
 
 async function logout(req, res) {
@@ -127,9 +172,12 @@ async function googleSignIn(req, res) {
 			({ rows: [user] } = await client.query(
 				"UPDATE users SET password = $2, email_verified_at = clock_timestamp() WHERE id = $1 RETURNING *", [user.id, GOOGLE_ONLY]));
 		}
-		return { user, ended, token: await sessions.startSession(user, req, client) };
+		// Google proves who they are, not that they hold the phone.
+		const challenge = await twoFactor.challengeFor(user, client);
+		return { user, ended, challenge, token: challenge ? null : await sessions.startSession(user, req, client) };
 	});
 	if (result.ended) sessions.forget(result.user.id, result.ended, { legacy: true });
+	if (result.challenge) return res.json({ two_factor_required: true, challenge: result.challenge });
 	res.json({ token: result.token, user: safeUser(result.user) });
 }
 
@@ -269,5 +317,5 @@ async function endOtherSessions(req, res) {
 	res.json({ success: true, ended: ended.length, token });
 }
 
-module.exports = { register, login, logout, me, googleSignIn, setRole, forgotPassword, resetPassword, updatePassword,
+module.exports = { register, login, finishLogin, twoFactorStatus, setUpTwoFactor, confirmTwoFactor, logout, me, googleSignIn, setRole, forgotPassword, resetPassword, updatePassword,
 	requestEmailChange, verifyEmailChange, listSessions, endSession, endOtherSessions };

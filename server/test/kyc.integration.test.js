@@ -34,7 +34,8 @@ test('private KYC HTTP flow and versioned reviews against disposable PostgreSQL'
   ];
   for (const [id, role, custom] of users) await db.query('INSERT INTO users(id,name,email,role,custom_id,password) VALUES($1,$2,$3,$4,$5,$6)', [id, 'Fixture User', `${role}@example.com`, role, custom, 'fixture']);
   await db.query("INSERT INTO services(id,name,description,price,slug) VALUES('44444444-4444-4444-8444-444444444444','Fixture','Fixture',100,'fixture-service')");
-  const tokens = Object.fromEntries(users.map(([id, role]) => [role, jwt.sign({ id, role }, process.env.JWT_SECRET)]));
+  const { rows: open } = await db.query("INSERT INTO user_sessions(user_id,device,expires_at,two_factor_at) SELECT id,'t',NOW()+INTERVAL '1 hour',NOW() FROM users RETURNING id,user_id");
+  const tokens = Object.fromEntries(users.map(([id, role]) => [role, jwt.sign({ id, role, sid: open.find(({ user_id }) => user_id === id).id }, process.env.JWT_SECRET)]));
   const call = async (route, role, options = {}) => {
     const headers = { ...(role ? { Authorization: `Bearer ${tokens[role]}` } : {}), ...options.headers };
     return fetch(origin + route, { ...options, headers });

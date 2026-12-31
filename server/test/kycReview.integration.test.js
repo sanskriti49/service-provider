@@ -48,7 +48,8 @@ test("KYC from sign-up to review", { skip: !serverUrl, timeout: 100000 }, async 
 		await db.query("INSERT INTO users(id,name,email,password,role,custom_id) VALUES($1,$2,$3,'unused',$4,$5)", [id, key, `${id}@example.com`, role, prefix + id.replaceAll("-", "").slice(0, 20).toUpperCase()]);
 		// Sign-up creates this bare row and relies on the column defaults.
 		if (role === "provider") await db.query("INSERT INTO providers(user_id, rating, availability) VALUES($1, NULL, '[]')", [id]);
-		return (people[key] = { id, email: `${id}@example.com`, token: jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: "1h" }) });
+		const { rows: [session] } = await db.query("INSERT INTO user_sessions(user_id,device,expires_at,two_factor_at) VALUES($1,'t',NOW()+INTERVAL '1 hour',NOW()) RETURNING id", [id]);
+		return (people[key] = { id, email: `${id}@example.com`, token: jwt.sign({ id, role, sid: session.id }, process.env.JWT_SECRET, { expiresIn: "1h" }) });
 	};
 	const call = async (who, method, route, body) => {
 		const form = body instanceof FormData;

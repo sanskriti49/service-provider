@@ -277,6 +277,7 @@ test("accounts, sessions and administrators", { skip: !serverUrl, timeout: 10000
 	await t.test("administrators' actions are recorded first, and the record can't be edited", async () => {
 		const me = await join();
 		await db.query("UPDATE users SET role='admin',custom_id=$2 WHERE id=$1", [me.id, `ADM${crypto.randomUUID().replaceAll("-", "").slice(0, 20).toUpperCase()}`]);
+		await db.query("UPDATE user_sessions SET two_factor_at=NOW() WHERE user_id=$1", [me.id]);
 		cache.clear();
 		const settings = (percentage) => call("PUT", "/api/admin/settings", { commission_rate: { percentage, min_fee: 50 } }, me.token, { "X-Request-Id": "admin-change-1" });
 		assert.equal((await settings(12)).status, 200);
@@ -296,6 +297,82 @@ test("accounts, sessions and administrators", { skip: !serverUrl, timeout: 10000
 		await db.query("ALTER TABLE admin_audit_log RENAME TO hidden_log");
 		try { assert.equal((await settings(1)).status, 500); } finally { await db.query("ALTER TABLE hidden_log RENAME TO admin_audit_log"); }
 		assert.equal((await db.query("SELECT value->>'percentage' AS p FROM platform_settings WHERE key='commission_rate'")).rows[0].p, "12");
+	});
+
+	await t.test("administrators need a second step, and each code works once", async () => {
+		const { TOTP, Secret } = require("otpauth");
+		const me = await join();
+		await db.query("UPDATE users SET role='admin',custom_id=$2 WHERE id=$1", [me.id, `ADM${crypto.randomUUID().replaceAll("-", "").slice(0, 20).toUpperCase()}`]);
+		cache.clear();
+		await db.query("UPDATE users SET email_verified_at=NOW() WHERE id=$1", [me.id]); // so Google leaves the password alone
+		const audit = (token) => call("GET", "/api/admin/audit", null, token);
+		const post = (route, body, token) => call("POST", `/api/auth/${route}`, body, token);
+		const blocked = await audit(me.token);
+		assert.deepEqual([blocked.status, blocked.data.code], [403, "TWO_FACTOR_REQUIRED"]);
+		assert.equal((await call("GET", "/api/users", null, me.token)).status, 403, "on ordinary routes too");
+		assert.equal((await audit(legacy(me.user))).status, 403);
+		await assert.rejects(new Promise((resolve, reject) => { const s = connectSocket(base, { auth: { token: me.token }, reconnection: false, forceNew: true }); s.once("connect", () => { s.disconnect(); resolve(); }); s.once("connect_error", reject); }));
+
+		assert.equal((await post("two-factor/setup", { password: "wrong" }, me.token)).status, 400);
+		assert.equal((await post("two-factor/setup", { password: PASSWORD }, (await join()).token)).status, 403, "administrators only");
+		const { secret, qr } = (await post("two-factor/setup", { password: PASSWORD }, me.token)).data;
+		assert.match(qr, /^data:image\/png/);
+		const stored = async () => (await db.query("SELECT * FROM user_two_factor WHERE user_id=$1", [me.id])).rows[0];
+		assert.equal(JSON.stringify(await stored()).includes(secret), false, "the secret is encrypted");
+		const app = new TOTP({ secret: Secret.fromBase32(secret) });
+		const codeNow = (steps = 0) => app.generate({ timestamp: Date.now() + steps * 30000 });
+		const wrong = () => { const near = [-2, -1, 0, 1, 2].map(codeNow); return ["000000", "111111", "222222", "333333", "444444", "555555"].find((c) => !near.includes(c)); };
+
+		const other = (await login(me.email)).data.token;
+		assert.ok(other, "not on until a code proves the app works");
+		assert.equal((await post("two-factor/confirm", { code: wrong() }, me.token)).status, 400);
+		const used = codeNow();
+		const { recovery_codes: codes } = (await post("two-factor/confirm", { code: used }, me.token)).data;
+		assert.equal(new Set(codes).size, 10);
+		assert.equal((await audit(me.token)).status, 200, "this session passed");
+		assert.equal(await works(other), false, "older sessions end");
+
+		// Password and Google both stop at the second step.
+		const first = await login(me.email);
+		assert.deepEqual([first.data.two_factor_required, first.data.token], [true, undefined]);
+		assert.equal((await google(me.email)).data.token, undefined);
+		const { challenge } = first.data;
+		assert.equal(await works(challenge), false, "a challenge is not a session");
+		const finish = (code, ticket = challenge) => post("login/two-factor", { challenge: ticket, code });
+		assert.match((await finish(used)).data.error, /code didn't work/, "a code already used to set up is spent");
+
+		// Five phones, one code: only one gets in.
+		const next = codeNow(1);
+		const together = await Promise.all(Array.from({ length: 5 }, () => finish(next)));
+		assert.deepEqual(together.map(({ status }) => status).filter((s) => s === 200), [200]);
+		assert.equal((await audit(together.find(({ status }) => status === 200).data.token)).status, 200);
+
+		// A recovery code works once, however it is typed.
+		await db.query("UPDATE user_two_factor SET attempts=0 WHERE user_id=$1", [me.id]);
+		assert.equal((await finish(codes[0].toLowerCase().replaceAll("-", " "))).status, 200);
+		assert.equal((await finish(codes[0])).status, 401);
+		assert.equal((await call("GET", "/api/auth/two-factor", null, me.token)).data.recovery_codes_left, 9);
+
+		// Changing phones needs the current one, not only the password.
+		assert.equal((await post("two-factor/setup", { password: PASSWORD }, me.token)).status, 400);
+		assert.equal((await post("two-factor/setup", { password: PASSWORD, code: codes[1] }, me.token)).status, 200);
+		assert.equal(await post("two-factor/confirm", { code: wrong() }, me.token).then(({ status }) => status), 400);
+		assert.equal((await finish(codes[2])).status, 200, "the old set-up works until the new one is confirmed");
+
+		// A burst of guesses gets five tries in all, and then even a right code has to wait.
+		const guesses = await Promise.all(Array.from({ length: 20 }, () => finish(wrong())));
+		assert.deepEqual([401, 429].map((status) => guesses.filter((guess) => guess.status === status).length), [5, 15]);
+		assert.equal((await finish(codes[3])).status, 429);
+		await db.query("UPDATE user_two_factor SET attempts_since=NOW()-INTERVAL '16 minutes' WHERE user_id=$1", [me.id]);
+		assert.equal((await finish(codes[3])).status, 200);
+
+		// Nothing secret in the audit log, and a changed password ends a half-finished sign-in.
+		const logged = JSON.stringify((await db.query("SELECT payload FROM admin_audit_log WHERE actor_id=$1", [me.id])).rows);
+		for (const value of [PASSWORD, used, codes[1]]) assert.equal(logged.includes(value), false);
+		await db.query("UPDATE users SET tokens_valid_after=NOW()+INTERVAL '1 second' WHERE id=$1", [me.id]);
+		assert.equal((await finish(codes[4])).status, 401);
+		const { sub } = jwt.decode(challenge);
+		assert.equal((await finish(codes[4], jwt.sign({ id: sub }, process.env.JWT_SECRET))).status, 401, "a session token is not a challenge");
 	});
 
 	await t.test("a provider can't give themselves a rating", async () => {

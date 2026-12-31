@@ -24,6 +24,8 @@ export default function SignIn() {
 	const [form, setForm] = useState({ email: "", password: "" });
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
+	const [challenge, setChallenge] = useState(null);
+	const [code, setCode] = useState("");
 	const [resuming] = useState(hasProviderApplicationDraft);
 	const [booking] = useState(() =>
 		signedInDestination("customer").to.startsWith("/book/"),
@@ -35,7 +37,19 @@ export default function SignIn() {
 			[event.target.name]: event.target.value,
 		}));
 
-	const finish = ({ token, user }) => {
+	const startOver = () => {
+		setChallenge(null);
+		setCode("");
+		setCaptchaToken("");
+	};
+
+	const finish = ({ token, user, two_factor_required, challenge }) => {
+		if (two_factor_required) {
+			setChallenge(challenge);
+			setForm({ email: "", password: "" });
+			setBusy(false);
+			return;
+		}
 		const { role } = jwtDecode(token);
 		const { to, state } = signedInDestination(role);
 		login(token, user);
@@ -84,6 +98,47 @@ export default function SignIn() {
 			setBusy(false);
 		}
 	};
+
+	const submitCode = async (event) => {
+		event.preventDefault();
+		if (busy) return;
+		setError("");
+		setBusy(true);
+		try {
+			const { data } = await api.post("/api/auth/login/two-factor", { challenge, code });
+			finish(data);
+		} catch (err) {
+			setError(err.response?.data?.error || "We couldn't check that code. Check your connection and try again.");
+			if (err.response?.data?.code === "CHALLENGE_EXPIRED") startOver();
+			setCode("");
+			setBusy(false);
+		}
+	};
+
+	if (challenge) return (
+		<AuthPage title="Enter your code" intro="Open your authenticator app and type the 6 digits for TaskGenie." scene="door">
+			<form className="space-y-5" onSubmit={submitCode}>
+				<AuthField
+					label="Code"
+					name="code"
+					autoFocus
+					autoComplete="one-time-code"
+					minLength={6}
+					maxLength={40}
+					hint="Lost your phone? Type one of your recovery codes instead."
+					value={code}
+					onChange={(event) => setCode(event.target.value)}
+				/>
+				<FormError>{error}</FormError>
+				<Button type="submit" size="lg" loading={busy} className="w-full">
+					Sign in
+				</Button>
+				<Button variant="quiet" onClick={() => { setError(""); startOver(); }} className="w-full">
+					Use another account
+				</Button>
+			</form>
+		</AuthPage>
+	);
 
 	const intro = resuming
 		? "Sign in with a provider account to pick up your application. You'll need to choose your document again."

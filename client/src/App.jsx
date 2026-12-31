@@ -29,6 +29,7 @@ const ProviderSettings = lazy(
 	() => import("./dashboards/provider/ProviderSettings"),
 );
 const ApplyProvider = lazy(() => import("./pages/ApplyProvider"));
+const TwoFactorGate = lazy(() => import("./ui/TwoFactorGate"));
 const AdminDashboard = lazy(() => import("./dashboards/admin/AdminDashboard"));
 
 const SignIn = lazy(() => import("./pages/SignIn"));
@@ -179,7 +180,9 @@ const router = createBrowserRouter([
 		element: (
 			<ProtectedRoute allowed={["admin"]}>
 				<Suspense fallback={<PageLoader />}>
-					<AdminDashboard />
+					<TwoFactorGate>
+						<AdminDashboard />
+					</TwoFactorGate>
 				</Suspense>
 			</ProtectedRoute>
 		),

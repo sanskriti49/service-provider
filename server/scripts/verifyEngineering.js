@@ -24,7 +24,7 @@ const suites = [{ name: "backend", files: [
 if (process.argv.includes("--browser")) suites.push({ name: "browser", files: ["client/test/chat.browser.cjs"] });
 const sourceFiles = [...new Set([...suites.flatMap((suite) => suite.files),
 	"server/scripts/verifyEngineering.js", "server/utils/bookingLifecycle.js", "server/services/paymentService.js",
-	"server/services/sessions.js", "server/controllers/authController.js", "server/services/accountDeletion.js", "server/services/bookingSchedule.js", "server/services/bookingAutomation.js", "server/controllers/bookingController.js", "server/utils/chatService.js",
+	"server/services/sessions.js", "server/services/twoFactor.js", "server/controllers/authController.js", "server/services/accountDeletion.js", "server/services/bookingSchedule.js", "server/services/bookingAutomation.js", "server/controllers/bookingController.js", "server/utils/chatService.js",
 	"server/utils/socket.js", "server/routes/bookingRoutes.js", "server/routes/chatRoutes.js", "server/routes/healthRoutes.js",
 	"server/migrations/20261011_booking_integrity.sql", "server/migrations/20261010_booking_chat.sql",
 	"client/src/chat/useConversation.js", "client/src/chat/chatTransport.js", "client/src/chat/chatState.js",

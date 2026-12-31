@@ -33,7 +33,7 @@ async function deleteAccount(userId) {
 			kyc_doc_type = NULL, kyc_doc_number = NULL, kyc_doc_front = NULL, kyc_doc_back = NULL WHERE user_id = $1`, [userId]);
 		await client.query("UPDATE support_tickets SET name = 'Deleted user', email = 'deleted@deleted.invalid' WHERE user_id = $1", [userId]);
 		for (const [table, owner] of [["provider_services", "provider_id"], ["provider_master_availability", "provider_id"], ["provider_date_exceptions", "provider_id"],
-			["availability_slots", "provider_id"], ["notifications", "user_id"], ["user_addresses", "user_id"], ["user_payment_methods", "user_id"]]) {
+			["availability_slots", "provider_id"], ["notifications", "user_id"], ["user_addresses", "user_id"], ["user_payment_methods", "user_id"], ["user_two_factor", "user_id"]]) {
 			// The address and card tables are created on first use, so they may not exist yet.
 			if ((await client.query("SELECT to_regclass($1) AS found", [`public.${table}`])).rows[0].found) await client.query(`DELETE FROM ${table} WHERE ${owner} = $1`, [userId]);
 		}

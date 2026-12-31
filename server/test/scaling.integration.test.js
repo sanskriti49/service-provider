@@ -135,7 +135,11 @@ test("behaviour with many people at once", { skip: !serverUrl, timeout: 100000 }
 		assert.deepEqual(await seen(101, "provider"), ["email", "phone"]);
 		await db.query("UPDATE users SET role='admin',custom_id=$2 WHERE id=$1", [person(30), `ADM${"0".repeat(20)}`]);
 		require("../utils/cache").clear(); // person 30 may already be remembered as a customer
-		assert.deepEqual(await seen(30, "admin"), ["email", "phone"]);
+		assert.deepEqual(await seen(30, "admin"), [], "an administrator who skipped the second step is refused");
+		const { rows: [passed] } = await db.query("INSERT INTO user_sessions(user_id,device,expires_at,two_factor_at) VALUES($1,'t',NOW()+INTERVAL '1 hour',NOW()) RETURNING id", [person(30)]);
+		const admin = jwt.sign({ id: person(30), sid: passed.id }, process.env.JWT_SECRET, { expiresIn: "1h" });
+		const { data } = await call(path, { headers: { Authorization: `Bearer ${admin}` } });
+		assert.ok(data.email && data.phone);
 		assert.deepEqual(await seen(2, "admin"), [], "saying admin in a token is not enough");
 	});
 

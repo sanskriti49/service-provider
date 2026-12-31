@@ -239,6 +239,7 @@ Access:
 - **Parameterized SQL Queries**: Parameterized values in the implemented query paths.
 - **Revocable sessions**: signed tokens point at a server-side session, so signing out, changing a password or deleting an account takes effect everywhere. People can see their devices and end them.
 - **Account takeover**: a stolen session can't change the email or password, reset links work once, and codes survive a burst of parallel guesses.
+- **Two-step sign-in for admins**: authenticator app codes that work once, plus recovery codes.
 - **Admin audit trail**: append-only, written before the action runs.
 - **Cryptographic Verification**: HMAC-SHA256 signature verification for payment webhooks.
 - **Least-Privilege IAM**: Granular policies restricting cloud storage and queue permissions.

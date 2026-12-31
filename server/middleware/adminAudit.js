@@ -2,7 +2,7 @@ const db = require("../config/db");
 const logger = require("../utils/logger");
 const { requestId } = require("../utils/requestContext");
 
-const SECRET = /password|otp|token|secret|account_number|doc_number/i;
+const SECRET = /password|otp|token|secret|account_number|doc_number|^code$/i;
 const withoutSecrets = (key, value) => (SECRET.test(key) ? "[hidden]" : value);
 
 /**

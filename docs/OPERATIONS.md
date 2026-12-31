@@ -174,6 +174,15 @@ and tries Redis again every five seconds. Requests are not held up.
 `20270101_account_security` must be applied **before** this version starts: every sign-in
 writes a session. People who are signed in stay signed in.
 
+`20270102_admin_two_factor` goes in before its version too. After that, administrators must
+use two-step sign-in: the first visit to `/admin` shows a QR code to scan, and everything
+else is refused until it's done. **Set it up right after deploying**, because until then a
+stolen password is enough to connect someone else's phone.
+
+- Lost phone: sign in with a recovery code. Lost both:
+  `node server/scripts/resetTwoFactor.js EMAIL`, after checking who is asking.
+- Authenticator secrets are encrypted with `TWO_FACTOR_KEY`, or `JWT_SECRET` if that is
+  empty. Changing the one in use means administrators must be reset and set up again.
 - To end every session of one person: `UPDATE user_sessions SET revoked_at=now() WHERE user_id=… AND revoked_at IS NULL;`
   and `UPDATE users SET tokens_valid_after=now() WHERE id=…;`. It takes effect within 30 seconds.
 - To end everyone's sessions, change `JWT_SECRET` and restart.
@@ -183,6 +192,13 @@ writes a session. People who are signed in stay signed in.
   one once. **Earlier versions used a password written in this repository: if you ever ran one
   without `ADMIN_PASSWORD`, change that password now.** Demo accounts from the seed scripts
   used `password123`. `node server/scripts/publishedPasswords.js` finds and fixes both.
+
+## Load test
+
+`node server/scripts/loadTest.js` measures one API instance. Set `LOAD_TEST_DATABASE_URL` to a
+PostgreSQL server on your own computer; it creates a separate database there, fills it with
+2,000 providers and 5,000 customers, and removes it afterwards. It refuses any other machine
+and blanks the settings in `.env`, so it can't touch the live site.
 
 ## Payment/refund incident procedure
 

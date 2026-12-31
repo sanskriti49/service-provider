@@ -52,6 +52,7 @@ function initSocket(httpServer, corsOptions) {
 			if (!session) return next(new Error("Invalid token"));
 			socket.userId = chat.uuid(session.user.id, "userId");
 			socket.userRole = session.user.role;
+			if (session.user.role === "admin" && !session.twoFactor) return next(new Error("Administrators need two-step sign-in"));
 			socket.tokenExpiresAt = session.expiresAt;
 			// Lets services/sessions.js close this connection when the session is ended.
 			socket.sessionRoom = session.sessionId ? `session_${session.sessionId}` : `legacy_${session.user.id}`;

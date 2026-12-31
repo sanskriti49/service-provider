@@ -30,11 +30,11 @@ function signToken(user, session) {
 	}, process.env.JWT_SECRET, { algorithm: "HS256" });
 }
 
-async function startSession(user, req, client = db) {
+async function startSession(user, req, client = db, { twoFactor = false } = {}) {
 	const { rows: [session] } = await client.query(
-		`INSERT INTO user_sessions (user_id, device, expires_at)
-		 VALUES ($1, $2, clock_timestamp() + $3 * INTERVAL '1 day') RETURNING id, expires_at`,
-		[user.id, deviceLabel(req.headers?.["user-agent"]), SESSION_DAYS]);
+		`INSERT INTO user_sessions (user_id, device, expires_at, two_factor_at)
+		 VALUES ($1, $2, clock_timestamp() + $3 * INTERVAL '1 day', CASE WHEN $4 THEN clock_timestamp() END) RETURNING id, expires_at`,
+		[user.id, deviceLabel(req.headers?.["user-agent"]), SESSION_DAYS, twoFactor]);
 	// Old rows go when their owner next signs in, so no separate clean-up job is needed.
 	await client.query("DELETE FROM user_sessions WHERE user_id = $1 AND LEAST(expires_at, revoked_at) < clock_timestamp() - INTERVAL '30 days'", [user.id]);
 	return signToken(user, session);
@@ -54,7 +54,7 @@ async function loadSession(id) {
 	const key = `auth_session:${id}`;
 	return await cache.getAsync(key) || singleFlight(key, async () => {
 		const { rows: [session] } = await db.query(
-			`SELECT id, user_id, expires_at, last_seen_at < clock_timestamp() - INTERVAL '10 minutes' AS stale
+			`SELECT id, user_id, expires_at, two_factor_at, last_seen_at < clock_timestamp() - INTERVAL '10 minutes' AS stale
 			 FROM user_sessions WHERE id = $1 AND revoked_at IS NULL AND expires_at > clock_timestamp()`, [id]);
 		if (!session) return null;
 		const { stale, ...live } = session;
@@ -85,7 +85,7 @@ async function readSession(token) {
 	if (legacy) {
 		if (user.tokens_valid_after && decoded.iat * 1000 < new Date(user.tokens_valid_after).getTime()) return null;
 	} else if (session?.user_id !== user.id) return null;
-	return { user, sessionId: decoded.sid || null, expiresAt: decoded.exp ? decoded.exp * 1000 : null };
+	return { user, sessionId: decoded.sid || null, twoFactor: Boolean(session?.two_factor_at), expiresAt: decoded.exp ? decoded.exp * 1000 : null };
 }
 
 /** After the change is committed: clears caches everywhere and closes live connections. */
@@ -98,6 +98,9 @@ function forget(userId, sessionIds = [], { legacy = false } = {}) {
 	}
 	if (legacy) io?.in(`legacy_${userId}`).disconnectSockets(true);
 }
+
+/** Makes the next request read this session again, without ending it. */
+const refresh = (sessionId) => { if (sessionId) cache.del(`auth_session:${sessionId}`); };
 
 /** Ends every session, or every one but `except`. Call forget() with the result once committed. */
 async function revokeAll(userId, { client = db, except = null } = {}) {
@@ -133,4 +136,4 @@ async function reissue(user, sessionId, req) {
 	return session ? signToken(user, session) : startSession(user, req);
 }
 
-module.exports = { startSession, readSession, revokeAll, revokeOne, revokeLegacyToken, listSessions, reissue, forget, deviceLabel };
+module.exports = { startSession, readSession, revokeAll, revokeOne, revokeLegacyToken, listSessions, reissue, forget, refresh, deviceLabel };
