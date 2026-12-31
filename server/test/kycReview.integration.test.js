@@ -133,7 +133,7 @@ test("KYC from sign-up to review", { skip: !serverUrl, timeout: 100000 }, async 
 	});
 
 	await t.test("suspending hides the mark and reinstating restores it, only if it was earned", async () => {
-		const status = (who, value) => call("boss", "PUT", `/api/admin/providers/${people[who].id}/status`, { status: value });
+		const status = (who, value) => call("boss", "PUT", `/api/admin/providers/${people[who].id}/status`, { status: value, rejection_reason: "Test" });
 		await status("asha", "suspended");
 		assert.equal((await row("asha")).is_verified, false);
 		await status("asha", "approved");

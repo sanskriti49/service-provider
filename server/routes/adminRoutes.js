@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const authMiddleware = require("../middleware/authMiddleware");
 const verifyToken = require("../middleware/verifyToken");
+const cache = require("../utils/cache");
 const adminController = require("../controllers/adminController");
 
 // Require user to be authenticated and have role === 'admin'
@@ -15,6 +16,11 @@ function requireAdmin(req, res, next) {
 router.use(authMiddleware);
 router.use(requireAdmin);
 router.use(require("../middleware/adminAudit"));
+// Any change can move the overview's counts, so the next look recalculates them.
+router.use((req, res, next) => {
+	if (req.method !== "GET") res.once("finish", () => cache.del("admin_overview"));
+	next();
+});
 router.get("/audit", adminController.getAuditLog);
 
 // Overview & Analytics

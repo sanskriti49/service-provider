@@ -18,7 +18,6 @@ import {
 	History,
 	Heart,
 	Bell,
-	ShieldCheck,
 } from "lucide-react";
 
 export default function AccountMenu({ user }) {
@@ -81,11 +80,8 @@ export default function AccountMenu({ user }) {
 
 					{isAdmin && (
 						<div className="p-1">
-							<MenuLink to="/admin" icon={ShieldCheck}>
-								Admin Ops Hub
-							</MenuLink>
 							<MenuLink to="/admin" icon={LayoutDashboard}>
-								Platform Analytics
+								Admin dashboard
 							</MenuLink>
 						</div>
 					)}

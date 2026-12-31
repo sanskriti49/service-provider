@@ -31,6 +31,13 @@ const ProviderSettings = lazy(
 const ApplyProvider = lazy(() => import("./pages/ApplyProvider"));
 const TwoFactorGate = lazy(() => import("./ui/TwoFactorGate"));
 const AdminDashboard = lazy(() => import("./dashboards/admin/AdminDashboard"));
+const AdminOverview = lazy(() => import("./dashboards/admin/AdminOverview"));
+const AdminProviders = lazy(() => import("./dashboards/admin/AdminProviders"));
+const AdminDisputes = lazy(() => import("./dashboards/admin/AdminDisputes"));
+const AdminSupport = lazy(() => import("./dashboards/admin/AdminSupport"));
+const AdminReports = lazy(() => import("./dashboards/admin/AdminReports"));
+const AdminPayouts = lazy(() => import("./dashboards/admin/AdminPayouts"));
+const AdminFees = lazy(() => import("./dashboards/admin/AdminFees"));
 
 const SignIn = lazy(() => import("./pages/SignIn"));
 const SignUp = lazy(() => import("./pages/SignUp"));
@@ -186,6 +193,15 @@ const router = createBrowserRouter([
 				</Suspense>
 			</ProtectedRoute>
 		),
+		children: [
+			{ index: true, element: <AdminOverview /> },
+			{ path: "providers", element: <AdminProviders /> },
+			{ path: "disputes", element: <AdminDisputes /> },
+			{ path: "support", element: <AdminSupport /> },
+			{ path: "reports", element: <AdminReports /> },
+			{ path: "payouts", element: <AdminPayouts /> },
+			{ path: "fees", element: <AdminFees /> },
+		],
 	},
 ]);
 

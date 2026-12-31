@@ -17,7 +17,7 @@ fs.mkdirSync(output, { recursive: true });
 const concurrencyFile = path.join(output, "concurrency.json");
 if (fs.existsSync(concurrencyFile)) fs.unlinkSync(concurrencyFile);
 const suites = [{ name: "backend", files: [
-	"server/test/bookingIntegrity.integration.test.js", "server/test/bookingWorkflows.integration.test.js", "server/test/kycReview.integration.test.js", "server/test/scaling.integration.test.js", "server/test/accountSecurity.integration.test.js", "server/test/chat.test.js",
+	"server/test/bookingIntegrity.integration.test.js", "server/test/bookingWorkflows.integration.test.js", "server/test/kycReview.integration.test.js", "server/test/scaling.integration.test.js", "server/test/accountSecurity.integration.test.js", "server/test/adminDashboard.integration.test.js", "server/test/chat.test.js",
 	"server/test/bookingConcurrencyAndSecurity.test.js", "server/test/bookingPaymentFlow.test.js",
 	"server/test/bookingCompletionOtp.test.js", "server/test/health.test.js",
 ] }, { name: "client-state", files: ["client/test/chatState.test.js"] }];

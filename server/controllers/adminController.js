@@ -14,6 +14,26 @@ function formatHourLabel(hour) {
 	return h > 12 ? `${h - 12} PM` : `${h} AM`;
 }
 
+// A provider account without a providers row belongs to someone who never finished applying.
+const providerStatusSql = "CASE WHEN p.user_id IS NULL THEN 'not_applied' ELSE COALESCE(p.status, 'approved') END";
+const idCheckSql = "(p.kyc_status = 'pending' AND p.kyc_doc_front IS NOT NULL)";
+
+// What the platform really kept, from the ledger. Jobs finished before the ledger existed have
+// no exact fee, so they're reported on their own rather than guessed at today's rate.
+async function feesEarned() {
+	const [ledger, older] = await Promise.all([
+		db.query("SELECT COALESCE(-SUM(amount_paise), 0) AS paise FROM provider_ledger_entries WHERE entry_type IN ('platform_commission', 'commission_reversal')"),
+		db.query(`SELECT COUNT(*) AS jobs, COALESCE(SUM(b.price), 0) AS value FROM bookings b
+			WHERE b.status = 'completed' AND NOT EXISTS (
+				SELECT 1 FROM provider_ledger_entries e WHERE e.booking_id = b.booking_id AND e.entry_type = 'booking_earning')`),
+	]);
+	return {
+		platform_commission: financialLedger.paiseToRupees(ledger.rows[0].paise),
+		older_completed_jobs: Number(older.rows[0].jobs),
+		older_completed_value: Number(older.rows[0].value),
+	};
+}
+
 // These figures read every booking, so all admins share one copy for half a minute.
 async function getOverviewStats(_req, res, next) {
 	try {
@@ -33,8 +53,8 @@ async function computeOverview() {
 		const settingsRes = await db.query(
 			"SELECT value FROM platform_settings WHERE key = 'commission_rate'",
 		);
-		if (settingsRes.rows.length > 0 && settingsRes.rows[0].value?.percentage) {
-			commissionPct = parseFloat(settingsRes.rows[0].value.percentage);
+		if (settingsRes.rows.length > 0 && Number.isFinite(parseFloat(settingsRes.rows[0].value?.percentage))) {
+			commissionPct = parseFloat(settingsRes.rows[0].value.percentage); // 0 is a real choice
 		}
 	} catch (settingsErr) {
 		console.warn("Could not load commission settings, using default 15%:", settingsErr.message);
@@ -44,44 +64,39 @@ async function computeOverview() {
 		SELECT 
 			COALESCE(SUM(CASE WHEN status = 'completed' THEN price ELSE 0 END), 0) AS total_gmv,
 			COUNT(CASE WHEN status = 'completed' THEN 1 END) AS completed_count,
-			COUNT(CASE WHEN status IN ('booked', 'in_progress') THEN 1 END) AS active_count,
+			COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending_count,
+			COUNT(CASE WHEN status IN ('booked', 'confirmed', 'in_progress') THEN 1 END) AS active_count,
 			COUNT(CASE WHEN status = 'cancelled' THEN 1 END) AS cancelled_count,
 			COUNT(CASE WHEN status = 'no_show' THEN 1 END) AS no_show_count,
+			COUNT(CASE WHEN status = 'expired' THEN 1 END) AS expired_count,
 			COUNT(*) AS total_bookings
 		FROM bookings
 	`;
 	const revRes = await db.query(revQuery);
 	const revStats = revRes.rows[0] || {};
 	const totalGmv = parseFloat(revStats.total_gmv || 0);
-	const platformCommission = Math.round(totalGmv * (commissionPct / 100));
+	const fees = await feesEarned();
 
 	const userQuery = `
 		SELECT 
 			COUNT(CASE WHEN role = 'customer' THEN 1 END) AS customer_count,
 			COUNT(CASE WHEN role = 'provider' THEN 1 END) AS total_provider_count
 		FROM users
+		WHERE deleted_at IS NULL
 	`;
 	const userRes = await db.query(userQuery);
 	const userStats = userRes.rows[0] || {};
 
 	const provStatusQuery = `
-		SELECT 
-			COUNT(CASE WHEN COALESCE(status, 'approved') = 'approved' THEN 1 END) AS approved_count,
-			COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending_count,
-			COUNT(CASE WHEN status = 'rejected' THEN 1 END) AS rejected_count,
-			COUNT(CASE WHEN status = 'suspended' THEN 1 END) AS suspended_count
-		FROM providers
+		SELECT
+			COUNT(*) FILTER (WHERE p.status = 'approved') AS approved_count,
+			COUNT(*) FILTER (WHERE p.status = 'pending') AS pending_count,
+			COUNT(*) FILTER (WHERE ${idCheckSql}) AS id_check_count
+		FROM providers p
+		JOIN users u ON u.id = p.user_id
+		WHERE u.role = 'provider' AND u.deleted_at IS NULL
 	`;
-	let provStatusStats = { approved_count: 0, pending_count: 0, rejected_count: 0, suspended_count: 0 };
-	try {
-		const provStatusRes = await db.query(provStatusQuery);
-		if (provStatusRes.rows.length > 0) {
-			provStatusStats = provStatusRes.rows[0];
-		}
-	} catch {
-		// Fallback if status column not yet queried
-		provStatusStats.approved_count = userStats.total_provider_count;
-	}
+	const provStatusStats = (await db.query(provStatusQuery)).rows[0] || {};
 
 	const peakHoursQuery = `
 		SELECT 
@@ -115,9 +130,9 @@ async function computeOverview() {
 
 	const locationQuery = `
 		SELECT 
-			COALESCE(u.location, 'Unspecified') AS city,
+			COALESCE(NULLIF(TRIM(u.location), ''), 'Not given') AS city,
 			COUNT(b.booking_id) AS bookings,
-			COALESCE(SUM(b.price), 0) AS revenue
+			COALESCE(SUM(b.price) FILTER (WHERE b.status = 'completed'), 0) AS revenue
 		FROM bookings b
 		JOIN users u ON b.user_id = u.id
 		GROUP BY city
@@ -138,48 +153,35 @@ async function computeOverview() {
 
 	const statusDistribution = {
 		completed: parseInt(revStats.completed_count, 10) || 0,
+		pending: parseInt(revStats.pending_count, 10) || 0,
 		active: parseInt(revStats.active_count, 10) || 0,
 		cancelled: parseInt(revStats.cancelled_count, 10) || 0,
 		no_show: parseInt(revStats.no_show_count, 10) || 0,
+		expired: parseInt(revStats.expired_count, 10) || 0,
 	};
 
-	let activeDisputesCount = 0;
-	try {
-		const dispCountRes = await db.query(
-			"SELECT COUNT(*) AS count FROM disputes WHERE status IN ('opened', 'reviewing')",
-		);
-		activeDisputesCount = parseInt(dispCountRes.rows[0].count, 10) || 0;
-	} catch {
-		activeDisputesCount = 0;
-	}
+	const dispCountRes = await db.query(
+		"SELECT COUNT(*) AS count FROM disputes WHERE status IN ('opened', 'reviewing')",
+	);
+	const activeDisputesCount = parseInt(dispCountRes.rows[0].count, 10) || 0;
 
-	let openSupportTicketsCount = 0;
-	try {
-		await ensureSupportTable();
-		const stRes = await db.query(
-			"SELECT COUNT(*) AS count FROM support_tickets WHERE status IN ('open', 'in_progress')"
-		);
-		openSupportTicketsCount = parseInt(stRes.rows[0].count, 10) || 0;
-	} catch {
-		openSupportTicketsCount = 0;
-	}
+	await ensureSupportTable();
+	const stRes = await db.query(
+		"SELECT COUNT(*) AS count FROM support_tickets WHERE status IN ('open', 'in_progress')"
+	);
+	const openSupportTicketsCount = parseInt(stRes.rows[0].count, 10) || 0;
 
-	let pendingChatReportsCount = 0;
-	try {
-		await ensureChatReportsTable(db);
-		const crRes = await db.query(
-			"SELECT COUNT(*) AS count FROM chat_reports WHERE status IN ('pending', 'investigating')"
-		);
-		pendingChatReportsCount = parseInt(crRes.rows[0].count, 10) || 0;
-	} catch {
-		pendingChatReportsCount = 0;
-	}
+	await ensureChatReportsTable(db);
+	const crRes = await db.query(
+		"SELECT COUNT(*) AS count FROM chat_reports WHERE status IN ('pending', 'investigating')"
+	);
+	const pendingChatReportsCount = parseInt(crRes.rows[0].count, 10) || 0;
 
 	return {
 		success: true,
 		overview: {
 			total_gmv: totalGmv,
-			platform_commission: platformCommission,
+			...fees,
 			commission_percentage: commissionPct,
 			total_bookings: parseInt(revStats.total_bookings, 10) || 0,
 			active_bookings: parseInt(revStats.active_count, 10) || 0,
@@ -189,6 +191,7 @@ async function computeOverview() {
 			total_providers: parseInt(userStats.total_provider_count, 10) || 0,
 			approved_providers: parseInt(provStatusStats.approved_count, 10) || 0,
 			pending_approvals: parseInt(provStatusStats.pending_count, 10) || 0,
+			pending_id_checks: parseInt(provStatusStats.id_check_count, 10) || 0,
 			active_disputes: activeDisputesCount,
 			open_support_tickets: openSupportTicketsCount,
 			pending_chat_reports: pendingChatReportsCount,
@@ -206,12 +209,14 @@ async function getProviders(req, res, next) {
 		const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 15));
 		const offset = (page - 1) * limit;
 
-		const whereClauses = ["u.role = 'provider'"];
+		const whereClauses = ["u.role = 'provider'", "u.deleted_at IS NULL"];
 		const params = [];
 
-		if (status !== "all") {
+		if (status === "id_check") {
+			whereClauses.push(idCheckSql);
+		} else if (status !== "all") {
 			params.push(status);
-			whereClauses.push(`COALESCE(p.status, 'approved') = $${params.length}`);
+			whereClauses.push(`${providerStatusSql} = $${params.length}`);
 		}
 
 		if (search.trim()) {
@@ -248,7 +253,7 @@ async function getProviders(req, res, next) {
 				u.photo,
 				u.bio,
 				u.created_at,
-				COALESCE(p.status, 'approved') AS status,
+				${providerStatusSql} AS status,
 				p.rating,
 				(SELECT MIN(ps.price) FROM provider_services ps WHERE ps.provider_id = u.id) AS base_price,
 				p.rejection_reason,
@@ -280,8 +285,8 @@ async function getProviders(req, res, next) {
 			LEFT JOIN providers p ON u.id = p.user_id
 			${whereSql}
 			ORDER BY 
-				CASE WHEN COALESCE(p.status, 'approved') = 'pending' THEN 0 ELSE 1 END,
-				u.created_at DESC
+				CASE WHEN p.status = 'pending' OR ${idCheckSql} THEN 0 ELSE 1 END,
+				u.created_at DESC, u.id
 			LIMIT $${limitIdx} OFFSET $${offsetIdx}
 		`;
 
@@ -312,15 +317,21 @@ async function getProviders(req, res, next) {
 async function updateProviderStatus(req, res, next) {
 	try {
 		const providerId = req.params.id;
-		const { status, rejection_reason = null } = req.body;
+		const { status } = req.body;
+		const reason = typeof req.body.rejection_reason === "string" ? req.body.rejection_reason.trim() : "";
 
 		const validStatuses = ["approved", "rejected", "suspended", "pending"];
 		if (!validStatuses.includes(status)) {
 			return res.status(400).json({ error: `Invalid status. Allowed: ${validStatuses.join(", ")}` });
 		}
+		const needsReason = status === "rejected" || status === "suspended";
+		if (needsReason && (!reason || reason.length > 1000)) {
+			return res.status(400).json({ error: "Give a reason (up to 1000 characters). The provider is told what it says." });
+		}
+		const rejection_reason = needsReason ? reason : null;
 
 		const userRes = await db.query(
-			"SELECT id, name, email FROM users WHERE (id::text = $1 OR custom_id = $1) AND role = 'provider'",
+			"SELECT id, name, email FROM users WHERE (id::text = $1 OR custom_id = $1) AND role = 'provider' AND deleted_at IS NULL",
 			[providerId],
 		);
 		if (userRes.rows.length === 0) {
@@ -328,8 +339,8 @@ async function updateProviderStatus(req, res, next) {
 		}
 		const user = userRes.rows[0];
 
-		await db.query(
-			`UPDATE providers 
+		const updated = await db.query(
+			`UPDATE providers
 			 SET status = $1::varchar,
 			     rejection_reason = $2,
 			     approved_at = (CASE WHEN $1::text = 'approved' THEN now() ELSE approved_at END),
@@ -339,6 +350,7 @@ async function updateProviderStatus(req, res, next) {
 			 WHERE user_id = $3`,
 			[status, rejection_reason, user.id],
 		);
+		if (!updated.rowCount) return res.status(409).json({ error: "This person hasn't sent an application yet, so there is nothing to decide." });
 
 		const notificationTitle =
 			status === "approved"
@@ -351,7 +363,9 @@ async function updateProviderStatus(req, res, next) {
 			status === "approved"
 				? "Your provider application was approved. Identity verification is reviewed separately."
 				: status === "rejected"
-					? `Your application was not approved at this time. Reason: ${rejection_reason || "Requirements not met."}`
+					? `Your application was not approved at this time. Reason: ${rejection_reason}`
+				: status === "suspended"
+					? `Your provider account has been suspended, so customers can't book you. Reason: ${rejection_reason}`
 					: `Your provider account status has been updated to: ${status}.`;
 
 		try {
@@ -395,7 +409,7 @@ async function updateProviderKyc(req, res, next) {
 		if (kyc_status === "rejected" && (typeof rejection_reason !== "string" || !rejection_reason.trim() || rejection_reason.length > 1000)) return res.status(400).json({ error: "Provide a rejection reason (up to 1000 characters)" });
 
 		const userRes = await db.query(
-			"SELECT id, name, email FROM users WHERE (id::text = $1 OR custom_id = $1) AND role = 'provider'",
+			"SELECT id, name, email FROM users WHERE (id::text = $1 OR custom_id = $1) AND role = 'provider' AND deleted_at IS NULL",
 			[providerId],
 		);
 		if (userRes.rows.length === 0) {
@@ -446,12 +460,12 @@ async function updateProviderKyc(req, res, next) {
 		} catch (error) { await client.query('ROLLBACK'); throw error; }
 		finally { client.release(); }
 
-		const title = isVerified ? "🎖️ Verified Pro Badge Awarded!" : "KYC Document Verification Update";
+		const title = isVerified ? "Your ID is verified" : "Update on your ID check";
 		const msg = isVerified
-			? "Congratulations! Your identity & background check documents have been verified. You have been awarded the Gold 'Verified Pro' badge!"
+			? "We checked your ID document. Customers now see an ID verified mark on your profile."
 			: revoking
 			? `Your ID verified mark was removed. Reason: ${rejection_reason} You can send a new document from your dashboard.`
-			: `Your KYC verification was not approved. Reason: ${rejection_reason || "Documents could not be verified."}`;
+			: `We couldn't accept your ID document. Reason: ${rejection_reason} You can send a new one from your dashboard.`;
 
 		try {
 			await db.query(
@@ -489,7 +503,9 @@ async function getDisputes(req, res, next) {
 		const whereClauses = [];
 		const params = [];
 
-		if (status !== "all") {
+		if (status === "active") {
+			whereClauses.push("d.status IN ('opened', 'reviewing')");
+		} else if (status !== "all") {
 			params.push(status);
 			whereClauses.push(`d.status = $${params.length}`);
 		}
@@ -514,6 +530,7 @@ async function getDisputes(req, res, next) {
 				d.details,
 				d.status,
 				d.refund_amount,
+				d.gateway_dispute_id,
 				d.resolution_notes,
 				d.resolved_at,
 				d.created_at,
@@ -541,7 +558,7 @@ async function getDisputes(req, res, next) {
 			${whereSql}
 			ORDER BY 
 				CASE WHEN d.status IN ('opened', 'reviewing') THEN 0 ELSE 1 END,
-				d.created_at DESC
+				d.created_at DESC, d.id
 			LIMIT $${limitIdx} OFFSET $${offsetIdx}
 		`;
 
@@ -662,26 +679,37 @@ async function getSettings(req, res, next) {
 async function updateSettings(req, res, next) {
 	try {
 		const { commission_rate, cancellation_fee } = req.body;
+		const amount = (value, max) => (/^\d+(\.\d{1,2})?$/.test(String(value ?? "").trim()) && Number(value) <= max ? Number(value) : null);
 
+		// Everything is checked before anything is saved, so a refused change leaves nothing behind.
+		let commission, cancellation;
 		if (commission_rate) {
-			const pct = parseFloat(commission_rate.percentage);
-			if (isNaN(pct) || pct < 0 || pct > 100) {
-				return res.status(400).json({ error: "Commission percentage must be between 0 and 100" });
+			commission = { percentage: amount(commission_rate.percentage, 100), min_fee: amount(commission_rate.min_fee, 100000) };
+			if (commission.percentage === null) {
+				return res.status(400).json({ error: "Commission percentage must be between 0 and 100, with up to two decimals" });
 			}
+			if (commission.min_fee === null) return res.status(400).json({ error: "The smallest fee must be an amount in rupees, 0 or more" });
+		}
+		if (cancellation_fee) {
+			cancellation = { customer_fee: amount(cancellation_fee.customer_fee, 100000), provider_penalty: amount(cancellation_fee.provider_penalty, 100000) };
+			if (Object.values(cancellation).includes(null)) return res.status(400).json({ error: "Cancellation fees must be amounts in rupees, 0 or more" });
+		}
+
+		if (commission) {
 			await db.query(
 				`INSERT INTO platform_settings (key, value, updated_at)
 				 VALUES ('commission_rate', $1, now())
 				 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-				[JSON.stringify(commission_rate)],
+				[JSON.stringify(commission)],
 			);
 		}
 
-		if (cancellation_fee) {
+		if (cancellation) {
 			await db.query(
 				`INSERT INTO platform_settings (key, value, updated_at)
 				 VALUES ('cancellation_fee', $1, now())
 				 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-				[JSON.stringify(cancellation_fee)],
+				[JSON.stringify(cancellation)],
 			);
 		}
 
@@ -707,7 +735,7 @@ async function getAuditLog(req, res) {
 async function getAdmins(req, res, next) {
 	try {
 		const resUsers = await db.query(
-			"SELECT id, name, email, photo FROM users WHERE role = 'admin' ORDER BY name ASC"
+			"SELECT id, name, email, photo FROM users WHERE role = 'admin' AND deleted_at IS NULL ORDER BY name ASC"
 		);
 		res.json({ success: true, admins: resUsers.rows });
 	} catch (err) {
@@ -894,7 +922,7 @@ async function assignSupportTicket(req, res, next) {
 		let assigneeName = "Unassigned";
 		if (assigned_to) {
 			const adminCheck = await db.query(
-				"SELECT id, name, email FROM users WHERE id = $1 AND role = 'admin'",
+				"SELECT id, name, email FROM users WHERE id = $1 AND role = 'admin' AND deleted_at IS NULL",
 				[assigned_to]
 			);
 			if (!adminCheck.rows.length) {
@@ -993,8 +1021,8 @@ async function replySupportTicket(req, res, next) {
 			const upRes = await db.query(
 				`UPDATE support_tickets
 				 SET status = $1,
-				     resolved_at = (CASE WHEN $2 THEN NOW() ELSE resolved_at END),
-				     resolved_by = (CASE WHEN $2 THEN $3 ELSE resolved_by END),
+				     resolved_at = (CASE WHEN $2 THEN NOW() ELSE NULL END),
+				     resolved_by = (CASE WHEN $2 THEN $3::uuid ELSE NULL END),
 				     updated_at = NOW()
 				 WHERE id = $4
 				 RETURNING *`,
@@ -1061,7 +1089,7 @@ async function resolveSupportTicket(req, res, next) {
 			 SET status = $1,
 			     resolution_notes = COALESCE($2, resolution_notes),
 			     resolved_at = (CASE WHEN $3 THEN NOW() ELSE NULL END),
-			     resolved_by = (CASE WHEN $3 THEN $4 ELSE NULL END),
+			     resolved_by = (CASE WHEN $3 THEN $4::uuid ELSE NULL END),
 			     updated_at = NOW()
 			 WHERE id = $5
 			 RETURNING *`,
@@ -1336,7 +1364,7 @@ async function assignModerationReport(req, res, next) {
 		let assigneeName = "Unassigned";
 		if (assigned_to) {
 			const adminCheck = await db.query(
-				"SELECT id, name, email FROM users WHERE id = $1 AND role = 'admin'",
+				"SELECT id, name, email FROM users WHERE id = $1 AND role = 'admin' AND deleted_at IS NULL",
 				[assigned_to]
 			);
 			if (!adminCheck.rows.length) {
@@ -1402,7 +1430,7 @@ async function resolveModerationReport(req, res, next) {
 			     action_taken = COALESCE($2, action_taken),
 			     resolution_notes = COALESCE($3, resolution_notes),
 			     resolved_at = (CASE WHEN $4 THEN NOW() ELSE NULL END),
-			     resolved_by = (CASE WHEN $4 THEN $5 ELSE NULL END),
+			     resolved_by = (CASE WHEN $4 THEN $5::uuid ELSE NULL END),
 			     updated_at = NOW()
 			 WHERE id = $6
 			 RETURNING *`,
@@ -1482,7 +1510,7 @@ async function actionModerationReport(req, res, next) {
 					JSON.stringify({ report_id: id, reason: report.reason }),
 				]
 			);
-			actionDescription = `Official warning issued to user: "${warnText.slice(0, 100)}..."`;
+			actionDescription = `Warning sent: "${warnText.length > 100 ? `${warnText.slice(0, 100)}...` : warnText}"`;
 		} else if (action === "suspend") {
 			const provCheck = await client.query(
 				"SELECT user_id, status FROM providers WHERE user_id = $1 FOR UPDATE",
@@ -1496,8 +1524,8 @@ async function actionModerationReport(req, res, next) {
 			}
 
 			await client.query(
-				"UPDATE providers SET status = 'suspended' WHERE user_id = $1",
-				[report.reported_user_id]
+				"UPDATE providers SET status = 'suspended', rejection_reason = $2, is_verified = FALSE, verification_badge = NULL WHERE user_id = $1",
+				[report.reported_user_id, notes?.trim() || "Suspended after a chat report."]
 			);
 			await client.query(
 				`INSERT INTO notifications (user_id, title, message, type, data)
@@ -1509,9 +1537,9 @@ async function actionModerationReport(req, res, next) {
 					JSON.stringify({ report_id: id }),
 				]
 			);
-			actionDescription = "Reported provider suspended for policy violation.";
+			actionDescription = "Provider suspended.";
 		} else if (action === "dismiss") {
-			actionDescription = "Report dismissed after investigation (no policy violation found).";
+			actionDescription = "Dismissed. No rule was broken.";
 		} else {
 			actionDescription = notes?.trim() || "Moderation action recorded.";
 		}
