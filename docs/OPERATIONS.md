@@ -181,8 +181,8 @@ writes a session. People who are signed in stay signed in.
   means the server stopped before the action finished.
 - `node scripts/ensureAdmin.js` makes an administrator. Set `ADMIN_PASSWORD`, or it prints a random
   one once. **Earlier versions used a password written in this repository: if you ever ran one
-  without `ADMIN_PASSWORD`, change that password now.** The same goes for demo accounts from
-  the seed scripts, which used `password123`.
+  without `ADMIN_PASSWORD`, change that password now.** Demo accounts from the seed scripts
+  used `password123`. `node server/scripts/publishedPasswords.js` finds and fixes both.
 
 ## Payment/refund incident procedure
 
