@@ -110,7 +110,7 @@ export function Avatar({ name = "", photo, size = "h-12 w-12", className = "" })
 				<rect width="64" height="64" fill={TOWN[seed % TOWN.length]} />
 				{showPhoto
 					? <image href={photo} width="64" height="58" preserveAspectRatio="xMidYMid slice" onError={() => setBroken(photo)} />
-					: <><g fill={TRIMS[(seed >> 5) % TRIMS.length]}>{PATTERNS[(seed >> 9) % PATTERNS.length]}</g><path d="M60 0V60H40C54 42 58 24 48 0Z" fill="#2c2160" opacity=".13" /></>}
+					: <><g fill={TRIMS[(seed >>> 5) % TRIMS.length]}>{PATTERNS[(seed >>> 9) % PATTERNS.length]}</g><path d="M60 0V60H40C54 42 58 24 48 0Z" fill="#2c2160" opacity=".13" /></>}
 			</g>
 			<path d={BALLOON} fill="none" stroke="#2c2160" strokeWidth="3" />
 			<path d="M26 58H38L36.500 66H27.500Z" fill="#b07d59" stroke="#2c2160" strokeWidth="2.500" strokeLinejoin="round" />

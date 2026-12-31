@@ -1,210 +1,109 @@
-// Professional bio and gender-aligned photo generator for service providers
+// Bios for demo providers. Each says what the person does, then what to tell them when booking.
+// They never claim a licence, years of experience or reviews: nobody checked those, and a
+// customer might rely on them. There are no photos either. The site draws a balloon with the
+// person's initials instead of showing a stranger's face.
 
-const FEMALE_FIRST_NAMES = new Set([
-	"ananya", "pooja", "priya", "sneha", "kavita", "ritu", "sunita", "deepika",
-	"shreya", "anita", "meera", "neha", "tanvi", "isha", "pallavi", "divya",
-	"swati", "jyoti", "rekha", "radhika", "chandrani", "eshita", "deeksha",
-	"vaijayanthi", "aditi", "aarushi", "simran", "komal", "mansi", "bhavna",
-	"alka", "sapna", "poonam", "vandana", "geeta", "mamta", "preeti", "monika",
-	"archana", "shweta", "nisha", "dimple", "seema", "chhaya", "shilpa", "roshni",
-]);
+const FEMALE_SERVICES = new Set(["womens-haircut", "womens-hair-spa", "bridal-makeup", "eyebrow-threading", "facial", "makeup", "mehndi", "waxing", "nail-studio"]);
+const MALE_SERVICES = new Set(["mens-haircut", "mens-hair-spa", "shaving"]);
 
-const MALE_FIRST_NAMES = new Set([
-	"rahul", "amit", "vikram", "suresh", "rohan", "arjun", "rajesh", "deepak",
-	"manoj", "sanjay", "abhishek", "aryan", "girik", "upendra", "chapal",
-	"giriraaj", "vinay", "ajay", "vijay", "sunil", "anil", "pankaj", "rakesh",
-	"gaurav", "kunal", "nitin", "harsh", "varun", "prateek", "sachin", "karan",
-	"alok", "vivek", "ashok", "dinesh", "mahesh", "naresh", "kamal", "lalit",
-]);
-
-// Services that are typically provided by female professionals
-const FEMALE_SERVICES = new Set([
-	"women's-haircut",
-	"women's-hair-spa",
-	"bridal-makeup",
-	"eyebrow-threading",
-	"facial",
-	"makeup",
-	"mehndi",
-	"waxing",
-	"nail-studio",
-]);
-
-// Services that are typically provided by male professionals
-const MALE_SERVICES = new Set([
-	"men's-haircut",
-	"men's-hair-spa",
-	"shaving",
-]);
-
-/**
- * Determine gender ('female' | 'male') based on name or service hint.
- */
-function inferGender(name, serviceSlug = "") {
-	const slug = (serviceSlug || "").toLowerCase();
-	if (FEMALE_SERVICES.has(slug)) return "female";
-	if (MALE_SERVICES.has(slug)) return "male";
-
-	const firstName = (name || "").trim().split(/\s+/)[0]?.toLowerCase() || "";
-	if (FEMALE_FIRST_NAMES.has(firstName)) return "female";
-	if (MALE_FIRST_NAMES.has(firstName)) return "male";
-
-	// Heuristics for Indian names: endings like -a, -i, -ee, -ti, -ka often female
-	if (firstName.endsWith("a") || firstName.endsWith("i") || firstName.endsWith("ee") || firstName.endsWith("ya")) {
-		return "female";
-	}
-	return "male";
-}
-
-// Curated high-resolution professional portrait photos
-function getGenderMatchedPhoto(gender, seedNumber = 1) {
-	const idx = (Math.abs(seedNumber) % 95) + 1;
-	if (gender === "female") {
-		return `https://randomuser.me/api/portraits/women/${idx}.jpg`;
-	}
-	return `https://randomuser.me/api/portraits/men/${idx}.jpg`;
-}
-
-// Realistic professional bios keyed by service category/slug
-const SERVICE_BIO_TEMPLATES = {
+// slug: [three ways to say what I do, three things worth telling me]
+const BIOS = {
 	"house-cleaning": [
-		"Certified cleaning specialist with {years}+ years of experience delivering pristine, sanitized spaces. Skilled in deep dusting, floor polishing, and eco-friendly housekeeping.",
-		"Professional housekeeper dedicated to meticulous residential and office cleaning. Known for punctual arrival, thorough sanitization, and spotless results.",
-		"Experienced home cleaning professional with {years} years of service. Expert in kitchen degreasing, bathroom deep-cleaning, and hygienic stain removal.",
-	],
+		["I clean kitchens, bathrooms, floors and all the corners that get skipped.", "Regular cleans or one big reset, room by room.", "I start with the kitchen and bathroom, then dust and mop the rest."],
+		["Tell me how many rooms there are and which one matters most.", "Let me know about pets, allergies or surfaces that need care.", "Moving in or out? Mention it, because empty homes need a deeper clean."]],
 	"laundry": [
-		"Fabric care expert with {years}+ years of experience in dry-cleaning, steam-ironing, and specialized stain removal. Treats garments with utmost attention.",
-		"Professional laundry and garment specialist focused on fabric longevity, delicate garment handling, and crisp doorstep finishing.",
-	],
+		["I wash, dry, iron and fold, and keep colours and whites apart.", "Everyday clothes, bedsheets and school uniforms, ironed and folded.", "I sort by fabric first, so delicate things get a gentle wash."],
+		["Point out stains when I arrive. Fresh ones are easier to treat.", "Tell me if anything should only be dry-cleaned.", "A rough count of clothes helps me plan the time."]],
 	"plumbing": [
-		"Licensed master plumber with {years}+ years solving residential water leaks, pipe blockages, pressure issues, and modern sanitary installations.",
-		"Experienced plumbing technician equipped with advanced diagnostic tools. Specializes in bathroom fittings, drainage repairs, and rapid emergency service.",
-		"Certified plumbing professional with {years} years of trade experience. Reliable, transparent pricing, and guaranteed durable fittings.",
-	],
+		["I fix leaking taps, blocked drains and toilets that won't stop running.", "Leaks, low pressure and new bathroom fittings.", "I find where the water is coming from first, then show you what needs fixing."],
+		["A photo of the leak in chat helps me bring the right parts.", "If water is spreading, close the main valve before I get there.", "Tell me which floor you're on and where the main valve is."]],
 	"pest-control": [
-		"Government-licensed pest management technician with {years}+ years experience. Uses safe, odorless, and government-approved eco-treatments for lasting protection.",
-		"Certified pest control expert specializing in termite, bedbug, and rodent prevention. Focused on family and pet-safe fumigation.",
-	],
+		["I treat homes for cockroaches, ants, bedbugs and termites.", "I look for where pests get in, then treat those spots.", "Kitchens, cupboards and drains are where I start."],
+		["Tell me about children, pets or anyone with asthma before I come.", "Say what you've seen and where. A photo helps.", "Please cover food and clear the area under the sink."]],
 	"electrical-repair": [
-		"Licensed electrician with {years}+ years handling residential wiring, circuit breaker diagnostics, switchboard repairs, and safety load audits.",
-		"Certified electrical professional specializing in modern lighting fixtures, inverter setups, and short-circuit troubleshooting with safety guarantees.",
-		"Skilled technician with {years} years in domestic and commercial electrical installations. Punctual, meticulous, and strict on safety codes.",
-	],
+		["I repair switches, sockets, fans and lights, and trace tripping circuits.", "Fan and light fitting, faulty switchboards and dead sockets.", "I switch off the supply, find the fault and explain it before I start."],
+		["Tell me what stopped working and whether the power trips.", "If you smell burning, switch off the mains and don't touch the socket.", "Fitting something new? Send me the model or a photo."]],
 	"computer-tech-repair": [
-		"Certified IT hardware and network technician with {years}+ years experience. Expert in laptop chip-level fixes, OS restoration, and malware removal.",
-		"Experienced tech specialist specializing in PC assembly, broken screen replacements, thermal servicing, and data recovery with transparent quotes.",
-	],
+		["I sort out slow laptops, software trouble and Wi-Fi that keeps dropping.", "Laptop and desktop repairs, upgrades and clean set-ups.", "I check the simple things first, so you don't pay for parts you don't need."],
+		["Back up anything important before I arrive, if you can.", "Send me the model and the exact error message.", "Tell me when it began and what changed just before."]],
 	"cooking-help": [
-		"Trained culinary assistant with {years}+ years crafting wholesome, hygienic North and South Indian meals tailored to your dietary preferences.",
-		"Experienced home chef focused on nutritious daily meal preparation, kitchen sanitation, and customized regional recipes for families.",
-	],
+		["I cook everyday home meals: dal, sabzi, rotis and rice, the way you like them.", "Weekday meals, tiffins and small family get-togethers.", "I can cook with you or for you, and I leave the kitchen clean."],
+		["Tell me about allergies, and what you never eat.", "Let me know how many people, and how spicy.", "Share what's already in the kitchen and I'll plan around it."]],
 	"gardening": [
-		"Skilled horticulturist and gardener with {years}+ years maintaining terrace gardens, indoor plants, soil enrichment, and artistic landscape pruning.",
-		"Passionate plant care expert with {years} years in organic pest defense, drip setups, and flourishing ornamental plant maintenance.",
-	],
+		["I look after balconies, terraces and small gardens.", "Pruning, repotting, weeding and bringing tired plants back.", "I choose plants that suit your light, not just ones that look good on day one."],
+		["Send a photo of the space and say how much sun it gets.", "Tell me about pets, since some plants aren't safe for them.", "Say how often you can water and I'll plan for that."]],
 	"massage": [
-		"Certified massage therapist with {years}+ years experience in therapeutic de-stress techniques, deep tissue relief, and restorative posture care.",
-		"Professional wellness practitioner skilled in acupressure and relaxation therapies, providing a revitalizing spa experience at home.",
-	],
+		["I give full-body and back massages, at a pressure that suits you.", "Head, neck and shoulder massage for people who sit all day.", "Slow, quiet sessions. We talk about sore spots before we start."],
+		["Tell me about injuries, surgery or pregnancy before you book.", "A clear space on the floor or a firm bed is all I need.", "Say if you'd like lighter pressure at any time."]],
 	"moving-help": [
-		"Reliable relocation and packing specialist with {years}+ years handling fragile goods, furniture disassembling, and damage-free transport loading.",
-		"Experienced moving professional known for organized labeling, protective bubble-wrapping, and heavy-furniture logistics.",
-	],
+		["I pack, label, carry and load, one room at a time.", "House moves, single heavy items and furniture that has to come apart.", "Fragile things get wrapped first, and boxes are marked by room."],
+		["Tell me the floors at both ends and whether there's a lift.", "List anything heavy or fragile, and send photos if you can.", "Keep documents and jewellery with you on the day."]],
 	"painting": [
-		"Master painter with {years}+ years specializing in interior wall putty finishes, waterproofing primers, and seamless geometric accent walls.",
-		"Experienced painting contractor dedicated to zero-mess masking, premium emulsions, and durable weather-resistant exterior coatings.",
-	],
+		["I paint rooms, ceilings and doors, and fill cracks before I start.", "One wall or a whole flat, with floors and furniture covered.", "Most of a good paint job is preparation, so that's where I spend time."],
+		["Tell me the room size and whether the walls are damp.", "Try the colour on a small patch and see it in daylight first.", "Send photos of cracks or peeling so I can plan the repairs."]],
 	"appliance-repair": [
-		"Multi-brand appliance technician with {years}+ years experience servicing split ACs, refrigerators, microwaves, and front-load washing machines.",
-		"Certified cooling and appliance specialist focused on genuine OEM spare parts, fast diagnostic turnaround, and transparent warranty.",
-	],
+		["I repair washing machines, fridges, ACs and microwaves.", "Machines that leak, won't cool, won't spin or won't start.", "I find the fault first, then you decide if it's worth repairing."],
+		["Send the brand and model, usually on a sticker at the back.", "Tell me about noises, leaks or error codes.", "Still under warranty? Check that before booking me."]],
 	"driver-service": [
-		"Professional chauffeur with a spotless 10-year driving record, {years} years navigating city and highway routes, and polite demeanor.",
-		"Experienced personal and corporate driver skilled in automatic and manual luxury sedans and SUVs. Always punctual and courteous.",
-	],
-	"men's-haircut": [
-		"Expert men's barber and stylist with {years}+ years crafting classic fades, modern pompadours, and bespoke beard sculpts.",
-		"Professional groomer skilled in precision scissor cuts, skin fades, and personalized styling recommendations.",
-	],
-	"men's-hair-spa": [
-		"Certified hair and scalp care specialist providing revitalizing oil treatments, dandruff control rituals, and stress-relieving head massages.",
-	],
+		["I drive your car around the city or on longer trips.", "Airport runs, evenings out and full days of errands.", "Calm driving, no rushing, and I arrive before we need to leave."],
+		["Tell me if the car is manual or automatic.", "Share the stops in advance so I can plan the route.", "Travelling with children or older people? Let me know and I'll allow more time."]],
+	"mens-haircut": [
+		["Fades, scissor cuts and tidy beard trims, at home.", "Simple, neat haircuts that still look right two weeks later.", "I ask how you style it day to day, then cut for that."],
+		["A photo of a cut you liked says more than a number.", "A chair near a plug point is all I need.", "Booking for a child too? Mention it so I bring enough time."]],
+	"mens-hair-spa": [
+		["Oil massage, wash and conditioning for dry or tired hair.", "A slow head massage and a proper scalp clean.", "I choose the treatment after looking at your scalp and hair."],
+		["Tell me about dandruff, itching or a sensitive scalp.", "Coloured your hair lately? Let me know first.", "Please don't use gel or wax that day."]],
 	"shaving": [
-		"Master barber specializing in traditional hot towel straight-razor shaves, skin soothing balms, and clean facial contouring.",
-	],
-	"women's-haircut": [
-		"Senior hair stylist with {years}+ years experience in custom layers, textured bobs, feather cuts, and face-flattering blowouts.",
-		"Professional salon artist dedicated to precision styling, split-end treatments, and effortless, voluminous everyday cuts.",
-	],
-	"women's-hair-spa": [
-		"Hair care specialist focused on deep-conditioning keratin rituals, scalp nourishment, and restorative hydration for damaged hair.",
-	],
+		["Hot towel shaves and clean beard lines, at home.", "A slow, close shave with a fresh blade each time.", "Beard shaping or a full shave, whichever you prefer."],
+		["Tell me if your skin reacts to foam or aftershave.", "Show me a photo of the beard shape you want.", "A chair with a headrest makes it more comfortable."]],
+	"womens-haircut": [
+		["Layers, trims, bobs and fringes, cut at home.", "Cuts that work with your natural texture, not against it.", "We agree on the length before I pick up the scissors."],
+		["Send a photo of what you like, and one of your hair now.", "Tell me how much time you spend styling it in the morning.", "Let me know if you want it washed first."]],
+	"womens-hair-spa": [
+		["Oil massage, steam and deep conditioning for dry or frizzy hair.", "A relaxing hair treatment without the trip to the salon.", "I match the treatment to your hair: dry, oily, coloured or damaged."],
+		["Tell me about recent colouring, smoothening or keratin.", "Mention scalp problems or allergies before you book.", "Long or thick hair needs more time, so let me know."]],
 	"bridal-makeup": [
-		"Professional bridal artist with {years}+ years creating radiant, HD airbrush looks tailored to wedding couture and lighting.",
-		"Celebrated bridal cosmetologist focused on natural glow, water-resistant elegance, and enduring bridal glamour.",
-	],
+		["Bridal make-up, planned around your outfit, jewellery and lighting.", "Make-up for the wedding, sangeet and reception, each with its own look.", "Looks that hold through a long day and still feel like you."],
+		["Book a trial if you can. It saves worry on the day.", "Tell me the ceremony time, and we'll work backwards.", "Mention skin allergies and any family members who need make-up too."]],
 	"eyebrow-threading": [
-		"Gentle aesthetician with {years}+ years experience in symmetrical eyebrow shaping, upper lip threading, and precision facial hair removal.",
-	],
+		["Eyebrow shaping, upper lip and chin threading.", "Neat brows that follow your natural shape.", "I take a little at a time and check with you as I go."],
+		["Tell me if you like them thick, thin or just tidied.", "Using retinol or acne cream? Let me know first.", "Redness usually settles soon, so avoid booking right before an event."]],
 	"facial": [
-		"Certified aesthetician specializing in fruit peels, anti-aging collagen facials, and deep pore extraction for glowing, youthful skin.",
-		"Skilled skin therapist providing customized organic facials, relaxing lymphatic massage, and clear-skin rejuvenation.",
-	],
+		["Cleansing, gentle scrub, massage and a mask to suit your skin.", "Simple facials that leave your skin calm, not irritated.", "I look at your skin first and choose products after that."],
+		["Tell me about allergies, acne treatment or sensitive skin.", "New to facials? Book a week before any event.", "Tell me which products you use now."]],
 	"makeup": [
-		"Certified makeup artist with {years}+ years experience in party glam, editorial shoots, and elegant minimalist day looks.",
-	],
+		["Make-up for parties, photos and family functions.", "Light everyday looks or a full evening look.", "I match the make-up to your outfit and how long you'll wear it."],
+		["Send a photo of the outfit and a look you like.", "Tell me about allergies, and if you wear lenses.", "Day event or evening? The lighting changes what works."]],
 	"mehndi": [
-		"Artistic mehndi designer with {years}+ years crafting intricate Arabic, bridal, and contemporary organic henna patterns with deep color results.",
-	],
+		["Arabic, Rajasthani and simple modern mehndi designs.", "Bridal hands and feet, or quick designs for guests.", "I draw by hand, so names and small details are easy to add."],
+		["Send designs you like and say how far up the arm you want it.", "For a group, tell me how many hands to plan for.", "Leave it on for a few hours for a deeper colour."]],
 	"waxing": [
-		"Hygienic and gentle waxing specialist using premium Rica and organic waxes for painless, smooth, and long-lasting hair removal.",
-	],
+		["Arms, legs, underarms and full-body waxing, at home.", "Quick, careful waxing with fresh strips and spatulas.", "I test the heat first and go gently on sensitive areas."],
+		["Tell me about sensitive skin, allergies or recent sunburn.", "Hair about as long as a grain of rice waxes best.", "First time? Say so and I'll explain each step."]],
 	"nail-studio": [
-		"Certified nail technician skilled in long-lasting gel extensions, artistic ombre nail art, and cuticle revitalizing manicures.",
-	],
+		["Manicures, pedicures, gel polish and nail art.", "Tidy everyday nails or something more fun.", "I care for the nail first, then the colour."],
+		["Send a photo of the design you want.", "Already wearing gel or extensions? Tell me, since removal takes time.", "A table with good light helps a lot."]],
 	"babysitting": [
-		"First-aid certified childcare specialist with {years}+ years experience. Patient, attentive, and engaging with creative developmental play.",
-		"Compassionate child caregiver dedicated to child safety, nutritious snacks, bedtime routines, and attentive supervision.",
-	],
+		["I look after children while you work, rest or go out.", "Playtime, snacks, homework and bedtime stories.", "Screens stay off unless you say otherwise. We draw, build and read."],
+		["Tell me their ages, allergies and usual routine.", "Meet me on a short visit first, so your child knows me.", "Leave a number I can reach you on, and one for a relative."]],
 	"child-tutoring": [
-		"Experienced educator with {years}+ years teaching mathematics, science, and English. Emphasizes foundational clarity and exam confidence.",
-		"Dedicated private tutor focused on interactive learning, homework guidance, and individualized academic mentoring.",
-	],
+		["I help with school maths, science and English, at your child's pace.", "Homework help and exam practice, without the pressure.", "We start with what's confusing, then practise until it isn't."],
+		["Tell me the class, the board and the hardest subject.", "Share a recent test paper so I can see where to begin.", "A quiet table and an hour without phones is a good start."]],
 	"nutritionist": [
-		"Certified clinical dietitian with {years}+ years developing sustainable nutrition plans for weight management, diabetes care, and gut health.",
-		"Wellness consultant and nutritionist helping clients achieve energy and fitness goals through wholesome, balanced daily eating.",
-	],
+		["Meal plans built around the food you already cook.", "Small, steady changes instead of strict diets.", "We go through a normal day of eating, then change one thing at a time."],
+		["Tell me about medical conditions, and keep your doctor informed.", "Write down what you eat for three days before we talk.", "Let me know what you can't give up. We'll plan around it."]],
 	"yoga-instructor": [
-		"Certified Hatha and Vinyasa yoga instructor with {years}+ years guiding breathwork, flexibility, mindful meditation, and stress release.",
-		"Holistic yoga practitioner offering customized 1-on-1 sessions for posture alignment, core stamina, and daily mental clarity.",
-	],
+		["Gentle yoga at home for beginners and people getting back to it.", "Stretching, breathing and balance, one to one.", "Short, regular sessions that fit around your day."],
+		["Tell me about back, knee or blood pressure problems.", "Wear something loose and avoid a heavy meal before.", "Say what you want from it: flexibility, strength or better sleep."]],
 };
+const OTHER = [
+	["I take on jobs around the home, big or small.", "Tell me what needs doing and we'll agree on it before I start."],
+	["Describe the job in chat, with a photo if you can.", "Tell me anything I should know about parking or entry.", "Ask me anything before you book."]];
 
-const DEFAULT_BIO_TEMPLATES = [
-	"Dedicated and background-verified {service} professional with {years}+ years of hands-on experience. Known for punctual arrival, meticulous attention to detail, and 100% customer satisfaction.",
-	"Experienced {service} specialist focused on reliable quality and customer delight. Equipped with modern tools and committed to honest, upfront service.",
-	"Trusted {service} provider with {years} years in the trade. Backed by dozens of 5-star reviews for polite communication and outstanding craftsmanship.",
-];
-
-/**
- * Generate a realistic, professional service-specific bio.
- */
-function generateProfessionalBio(serviceName = "", serviceSlug = "", yearsOfExperience = null) {
-	const slug = (serviceSlug || serviceName.toLowerCase().replace(/\s+/g, "-")).toLowerCase();
-	const years = yearsOfExperience || Math.floor(Math.random() * 8) + 4; // 4 - 11 years
-
-	const templates = SERVICE_BIO_TEMPLATES[slug] || DEFAULT_BIO_TEMPLATES;
-	const template = templates[Math.floor(Math.random() * templates.length)];
-
-	return template
-		.replace(/{years}/g, years)
-		.replace(/{service}/g, serviceName || "Home Service");
+/** The nth demo bio for a service. The first nine for one service are all different. */
+function demoBio(slug, n = 0) {
+	const [does, tips] = BIOS[slug] || OTHER;
+	return `${does[n % does.length]} ${tips[(n + Math.floor(n / does.length)) % tips.length]}`;
 }
 
-module.exports = {
-	inferGender,
-	getGenderMatchedPhoto,
-	generateProfessionalBio,
-	FEMALE_SERVICES,
-	MALE_SERVICES,
-};
+module.exports = { demoBio, BIOS, FEMALE_SERVICES, MALE_SERVICES };

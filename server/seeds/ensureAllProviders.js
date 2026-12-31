@@ -8,8 +8,7 @@ const { SEED_PASSWORD } = process.env;
 const { getPriceDetails } = require("../utils/pricing");
 const { generateMasterSchedule, generateRealSlots } = require("../utils/timeUtils");
 const {
-	getGenderMatchedPhoto,
-	generateProfessionalBio,
+	demoBio,
 	FEMALE_SERVICES,
 	MALE_SERVICES,
 } = require("../utils/bioGenerator");
@@ -125,8 +124,7 @@ async function ensureProvidersForPool(pool, poolName) {
 					faker.string.numeric(9);
 				const email = `expert.${service.slug.slice(0, 8)}.${Date.now()}.${i}@taskgenie.in`;
 				const password = SEED_PASSWORD ? await hashIfPresent(SEED_PASSWORD) : "!";
-				const photo = getGenderMatchedPhoto(sex, currentCount + i + 1);
-				const bio = generateProfessionalBio(service.name, service.slug);
+				const bio = demoBio(service.slug, currentCount);
 				const cityObj = faker.helpers.arrayElement(indianCities);
 				const location = `${cityObj.city}, ${cityObj.state}`;
 				const [lat, lng] = faker.location.nearbyGPSCoordinate({
@@ -137,9 +135,9 @@ async function ensureProvidersForPool(pool, poolName) {
 					"SRV" + customAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 15)();
 
 				const userRes = await client.query(
-					`INSERT INTO users (name, email, role, custom_id, password, photo, location, lat, lng, bio, phone)
-					 VALUES ($1,$2,'provider',$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-					[name, email, customId, password, photo, location, lat, lng, bio, phone]
+					`INSERT INTO users (name, email, role, custom_id, password, location, lat, lng, bio, phone)
+					 VALUES ($1,$2,'provider',$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+					[name, email, customId, password, location, lat, lng, bio, phone]
 				);
 				const userId = userRes.rows[0].id;
 

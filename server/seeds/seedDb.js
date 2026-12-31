@@ -12,8 +12,7 @@ const {
 	generateRealSlots,
 } = require("../utils/timeUtils");
 const {
-	getGenderMatchedPhoto,
-	generateProfessionalBio,
+	demoBio,
 	FEMALE_SERVICES,
 	MALE_SERVICES,
 } = require("../utils/bioGenerator");
@@ -164,8 +163,7 @@ const seedData = async () => {
 				.email({ firstName, lastName, provider: "gmail.com" })
 				.toLowerCase();
 			const password = SEED_PASSWORD ? await hashIfPresent(SEED_PASSWORD) : "!";
-			const photo = getGenderMatchedPhoto(sex, i + 1);
-			const bio = generateProfessionalBio(dbService.name, dbService.slug);
+			const bio = demoBio(dbService.slug, i);
 			const cityObj = faker.helpers.arrayElement(indianCities);
 			const location = `${cityObj.city}, ${cityObj.state}`;
 			const [lat, lng] = faker.location.nearbyGPSCoordinate({
@@ -176,14 +174,13 @@ const seedData = async () => {
 				"SRV" + customAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 12)();
 
 			const userRes = await client.query(
-				`INSERT INTO users (name, email, role, custom_id, password, photo, location, lat, lng, bio, phone)
-                 VALUES ($1,$2,'provider',$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+				`INSERT INTO users (name, email, role, custom_id, password, location, lat, lng, bio, phone)
+                 VALUES ($1,$2,'provider',$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
 				[
 					name,
 					email,
 					customId,
 					password,
-					photo,
 					location,
 					lat,
 					lng,
