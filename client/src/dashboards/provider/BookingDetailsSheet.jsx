@@ -2,6 +2,7 @@ import { Copy, KeyRound, Mail, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import ChatButton from "../../chat/ChatButton";
 import BookingTimeline from "../../ui/BookingTimeline";
+import CustomerNote from "../../ui/CustomerNote";
 import Sheet from "../../ui/Sheet";
 import { Avatar, BookingTrack, Button, Slip, StatusPill } from "../../ui/kit";
 import { bookingStart, formatDay, formatINR, formatTime, shortRef } from "../../utils/format";
@@ -39,6 +40,8 @@ export default function BookingDetailsSheet({ booking, onClose, onAccept, onDecl
 				</div>
 				<div className="mt-5"><BookingTrack status={booking.status} /></div>
 			</Slip>
+
+			<CustomerNote note={booking.customer_note} title={`Note from ${booking.customer_name?.split(" ")[0] || "the customer"}`} />
 
 			<div className="rounded-3xl glass p-4">
 				<div className="flex items-center gap-3">

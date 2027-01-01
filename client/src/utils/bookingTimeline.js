@@ -1,3 +1,5 @@
+import { formatDay, formatTime } from "./format.js";
+
 const BY = { customer: "by the customer", provider: "by the provider", admin: "by TaskGenie support" };
 
 const STATUS = {
@@ -20,10 +22,17 @@ const PAYMENT = {
 	chargeback_lost: "Payment returned by the bank",
 };
 
+/** "2027-01-09 14:00" becomes "Moved to Sat, 9 Jan, 2:00 PM". */
+function moved(value) {
+	const [date, time] = String(value || "").split(" ");
+	const day = formatDay(date), at = formatTime(time);
+	return day && at ? `Moved to ${day}, ${at}` : "Moved to another time";
+}
+
 /** Turns recorded booking events into lines a person can read. Unknown ones are left out, not guessed. */
 export function timelineLines(events = []) {
 	return events.map(({ kind, to_value: value, actor, created_at: at }) => ({
 		at, tone: kind === "payment" ? "payment" : "status",
-		label: kind === "created" ? "Booking requested" : kind === "payment" ? PAYMENT[value] : STATUS[value]?.(actor),
+		label: kind === "created" ? "Booking requested" : kind === "rescheduled" ? moved(value) : kind === "payment" ? PAYMENT[value] : STATUS[value]?.(actor),
 	})).filter((line) => line.label);
 }

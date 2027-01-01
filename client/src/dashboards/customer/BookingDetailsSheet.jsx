@@ -1,18 +1,21 @@
 import { useEffect, useState } from "react";
-import { Copy, MapPin, Phone, RotateCw, Star } from "lucide-react";
+import { CalendarClock, CalendarPlus, Copy, MapPin, Phone, ReceiptText, RotateCw, Star } from "lucide-react";
 import { toast } from "sonner";
 import api from "../../api/axiosInstance";
 import ChatButton from "../../chat/ChatButton";
+import { downloadBookingIcs } from "../../utils/calendar";
+import { canChangeTime } from "../../utils/slots";
 import { bookingStart, formatDay, formatINR, formatTime, shortRef } from "../../utils/format";
 import BookingTimeline from "../../ui/BookingTimeline";
 import CodeBlock from "../../ui/CodeBlock";
+import CustomerNote from "../../ui/CustomerNote";
 import ReviewModal from "../../ui/ReviewModal";
 import Sheet from "../../ui/Sheet";
 import { Avatar, BookingTrack, Button, Slip, StatusPill } from "../../ui/kit";
 
 const TWO_HOURS = 2 * 60 * 60 * 1000;
 
-export default function BookingDetailsSheet({ booking, onClose, onCancelBooking, actionLoading }) {
+export default function BookingDetailsSheet({ booking, onClose, onCancelBooking, onChangeTime, actionLoading }) {
 	const [completionCode, setCompletionCode] = useState(booking?.completion_otp || "");
 	const [regenerating, setRegenerating] = useState(false);
 	const [reviewing, setReviewing] = useState(false);
@@ -43,6 +46,8 @@ export default function BookingDetailsSheet({ booking, onClose, onCancelBooking,
 	const start = bookingStart(booking);
 	const confirmed = ["booked", "confirmed"].includes(booking.status);
 	const cancellable = booking.status === "pending" || confirmed;
+	const ahead = cancellable && start && start.getTime() > Date.now();
+	const hasReceipt = booking.status === "completed" || (booking.payment_method === "online" && ["paid", "partially_refunded", "refunded", "refund_pending", "refund_failed"].includes(booking.payment_status));
 	const lateFee = confirmed && start && start.getTime() - Date.now() < TWO_HOURS;
 	const cash = booking.payment_method === "cod";
 	const paymentLabel = booking.payment_status?.startsWith("refund") ? "Payment"
@@ -71,6 +76,13 @@ export default function BookingDetailsSheet({ booking, onClose, onCancelBooking,
 					<div className="mt-5"><BookingTrack status={booking.status} /></div>
 				</Slip>
 
+				{ahead && (
+					<div className="flex flex-wrap gap-2">
+						{canChangeTime(booking) && <Button variant="secondary" size="sm" icon={CalendarClock} onClick={() => onChangeTime(booking)}>Change time</Button>}
+						<Button variant="secondary" size="sm" icon={CalendarPlus} onClick={() => downloadBookingIcs(booking)}>Add to calendar</Button>
+					</div>
+				)}
+
 				{booking.payment_status?.startsWith("refund") && <p role="status" className="rounded-xl bg-lamp-tint p-4 text-[15px] text-lamp-ink">Payment: {booking.payment_status.replaceAll("_", " ")}. A pending or failed refund has not been confirmed as returned.</p>}
 				{booking.cancellation_reason && <p className="rounded-xl bg-mist p-4 text-[15px] text-ink-2">Reason given: {booking.cancellation_reason}</p>}
 
@@ -84,9 +96,12 @@ export default function BookingDetailsSheet({ booking, onClose, onCancelBooking,
 					<p className="mt-4 flex gap-2 border-t border-line pt-4 text-[15px] text-ink-2"><MapPin size={16} aria-hidden="true" className="mt-1 shrink-0" />{booking.address || "No address given"}</p>
 				</div>
 
+				<CustomerNote note={booking.customer_note} title="Your note to the provider" />
+
 				<dl className="rounded-3xl glass p-4 text-[15px]">
 					<div className="flex justify-between"><dt className="text-ink-2">Price</dt><dd className="font-bold text-ink">{formatINR(booking.price)}</dd></div>
 					<div className="mt-2 flex justify-between"><dt className="text-ink-2">Payment</dt><dd className="font-semibold text-ink">{cash ? "Cash after the job" : booking.payment_status === "paid" ? "Paid online" : "Online"}</dd></div>
+					{hasReceipt && <div className="mt-3 border-t border-line pt-3"><Button variant="quiet" size="sm" icon={ReceiptText} className="-ml-3" to={`/dashboard/bookings/${booking.booking_id}/receipt`}>View receipt</Button></div>}
 				</dl>
 
 				<BookingTimeline booking={booking} />

@@ -49,7 +49,15 @@ const allFaqs = {
 				},
 				{
 					q: "Can I cancel my booking?",
-					a: "Yes, from 'My bookings' before the job starts. If you paid online, cancelling a confirmed booking at least 2 hours before the start refunds the full amount. Later than that, 80% is refunded. To change the time, cancel and book a new one.",
+					a: "Yes, from 'My bookings' before the job starts. If you paid online, cancelling a confirmed booking at least 2 hours before the start refunds the full amount. Later than that, 80% is refunded.",
+				},
+				{
+					q: "Can I change the time of my booking?",
+					a: "Yes. Open 'My bookings', press 'Change time' and pick any open time in the next two weeks. The price and your codes stay the same. You can reschedule a booking twice, up to 2 hours before a confirmed job.",
+				},
+				{
+					q: "Can I tell the provider something before they come?",
+					a: "Yes. Add a note when you book, such as a gate code or what exactly needs doing. After that, use the chat on your booking.",
 				},
 				{
 					q: "How do the arrival code and Completion OTP work?",
@@ -66,6 +74,10 @@ const allFaqs = {
 				{
 					q: "What payment methods are supported?",
 					a: "Pay in cash after the job, or online at checkout with UPI, cards or wallets.",
+				},
+				{
+					q: "Where do I find a receipt or invoice?",
+					a: "Open the finished booking in 'My bookings' and press 'View receipt'. You can print it or save it as a PDF. It is a record of your payment. For a GST tax invoice, ask your provider.",
 				},
 				{
 					q: "How do refunds work?",
@@ -143,7 +155,15 @@ const allFaqs = {
 			questions: [
 				{
 					q: "How do I manage my weekly availability?",
-					a: "Go to Settings and hours. You can set working hours for each day of the week, or toggle off-days when you are taking time off.",
+					a: "Go to Settings and hours. Set working hours for each day of the week and switch off the days you never work.",
+				},
+				{
+					q: "How do I take a day off or a holiday?",
+					a: "In Settings, under 'Days off', choose the first and last day. Customers can't book those days, and your weekly hours stay as they are. Jobs you already have on those days stay booked until you cancel them.",
+				},
+				{
+					q: "Can a customer change the time of a job?",
+					a: "Yes, twice, and only to a time you have open. You're notified each time. Once you've accepted, they can't move it in the last 2 hours or give you less than 2 hours' notice. If the new time doesn't suit you, cancel at least 2 hours before.",
 				},
 				{
 					q: "What happens if a customer cancels late?",
@@ -182,7 +202,7 @@ const PLACEHOLDER = {
 const POPULAR = {
 	guest: ["Refund", "KYC", "Earnings", "Cancellation"],
 	customer: ["Refund", "Reschedule", "OTP", "Invoice"],
-	provider: ["KYC", "Earnings", "Commission", "Cancellation"],
+	provider: ["KYC", "Earnings", "Commission", "Holiday"],
 };
 
 const TABS = [

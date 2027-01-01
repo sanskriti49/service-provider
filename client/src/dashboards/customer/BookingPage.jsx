@@ -1,9 +1,11 @@
 import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Briefcase, Check, ChevronLeft, ChevronRight, CreditCard, Home, MapPin, Navigation, Plus, ShieldCheck, Wallet } from "lucide-react";
+import { Briefcase, Check, ChevronLeft, ChevronRight, CreditCard, Home, MapPin, Navigation, Plus, ShieldCheck, StickyNote, Wallet } from "lucide-react";
 import Alerts from "../../ui/Alerts";
 import { Avatar, Button, EmptyState, Rating, Skeleton, Slip } from "../../ui/kit";
 import { formatINR, formatTime, unitSuffix } from "../../utils/format";
+import { dayParts, formatRange, groupByPeriod } from "../../utils/slots";
+import { DayChip, SlotButton } from "../../ui/SlotButtons";
 import BookingHeader from "./BookingHeader";
 import SavedAddressesModal from "./SavedAddressesModal";
 import { toast } from "sonner";
@@ -13,10 +15,10 @@ import { useAuth } from "../../contexts/AuthContext";
 import { initialCustomerLocation, serviceLocation as normalizeLocation, editServiceAddress, validCoordinates, locationParams, bookingCoordinates, addressCandidates, reverseLocation, createRequestGuard, indiaDate } from "../../utils/serviceLocation";
 
 
+const NOTE_LENGTH = 500;
 const pad = (n) => String(n).padStart(2, "0");
 
-const shiftDay = (n) => indiaDate(new Date(),n);
-const todayStr = () => shiftDay(0);
+const todayStr = () => indiaDate();
 
 const timeString = (v) =>
 	typeof v === "string" ? v : v?.start_time || v?.start || "";
@@ -29,49 +31,6 @@ function parseTime(v) {
 	if (Number.isNaN(hh)) return null;
 	return [hh, parseInt(m, 10) || 0];
 }
-
-// Deterministic 12h formatting (avoids locale-dependent narrow no-break spaces).
-function parts12(v) {
-	const t = parseTime(v);
-	if (!t) return null;
-	return {
-		time: `${t[0] % 12 || 12}:${pad(t[1])}`,
-		suffix: t[0] >= 12 ? "PM" : "AM",
-	};
-}
-
-function formatRange(start, end) {
-	const a = parts12(start);
-	const b = parts12(end);
-	if (!a && !b) return "";
-	if (!a || !b) return `${(a || b).time} ${(a || b).suffix}`;
-	return a.suffix === b.suffix
-		? `${a.time} – ${b.time} ${b.suffix}`
-		: `${a.time} ${a.suffix} – ${b.time} ${b.suffix}`;
-}
-
-function formatDateParts(dateString) {
-	if (!dateString) return null;
-	const [y, m, d] = String(dateString).substring(0, 10).split("-").map(Number);
-	const date = new Date(y, m - 1, d);
-	return {
-		day: date.getDate(),
-		weekday: date.toLocaleDateString("en-US", { weekday: "short" }),
-		month: date.toLocaleDateString("en-US", { month: "short" }),
-		full: date.toLocaleDateString("en-US", {
-			weekday: "long",
-			month: "long",
-			day: "numeric",
-		}),
-	};
-}
-
-const dayTag = (dateStr, weekday) =>
-	dateStr === todayStr()
-		? "Today"
-		: dateStr === shiftDay(1)
-			? "Tomorrow"
-			: weekday;
 
 function isSlotExpired(date, start) {
 	if (!date || !start) return false;
@@ -124,12 +83,6 @@ function groupSlots(availability) {
 	return acc;
 }
 
-const PERIODS = [
-	{ key: "morning", label: "Morning", test: (h) => h < 12 },
-	{ key: "afternoon", label: "Afternoon", test: (h) => h >= 12 && h < 17 },
-	{ key: "evening", label: "Evening", test: (h) => h >= 17 },
-];
-
 function Step({ n, title, hint, done, nudge, nudgeText, innerRef, children }) {
 	return (
 		<li ref={innerRef} className={`scroll-mt-24 rounded-3xl glass p-5 sm:p-6 ${nudge ? "!border-rust" : ""}`}>
@@ -141,27 +94,6 @@ function Step({ n, title, hint, done, nudge, nudgeText, innerRef, children }) {
 			<div className="mt-5">{children}</div>
 			{nudge && <p role="alert" className="mt-3 font-semibold text-rust">{nudgeText}</p>}
 		</li>
-	);
-}
-
-function DayChip({ day, selected, onSelect }) {
-	const full = day.count === 0;
-	return (
-		<button type="button" aria-pressed={selected} disabled={full} onClick={() => onSelect(day.date)}
-			className={`flex w-[76px] shrink-0 snap-start flex-col items-center rounded-xl border py-2.5 ${selected ? "picked" : full ? "border-line bg-mist text-ink-3" : "puff text-ink"}`}>
-			<span className="text-xs">{dayTag(day.date, day.weekday)}</span>
-			<span className="text-xl font-bold leading-snug">{day.day}</span>
-			<span className="text-xs">{full ? "Full" : day.month}</span>
-		</button>
-	);
-}
-
-function SlotButton({ slot, selected, onSelect }) {
-	return (
-		<button type="button" aria-pressed={selected} onClick={() => onSelect(slot)}
-			className={`min-h-11 rounded-xl border px-2 text-[15px] font-semibold ${selected ? "picked" : "puff text-ink"}`}>
-			{formatRange(slot.start, slot.end)}
-		</button>
 	);
 }
 
@@ -236,6 +168,7 @@ export default function BookingPage() {
  };
  useEffect(()=>()=>{addressRequests.current.cancel();availabilityRequests.current.cancel();providerRequests.current.cancel();},[]);
 
+	const [note, setNote] = useState("");
 	const [selectedDate, setSelectedDate] = useState(
 		state?.selectedDateStr || null,
 	);
@@ -345,7 +278,7 @@ export default function BookingPage() {
 				const open = groupedSlots[d].filter(
 					(s) => !s.isBooked && !isSlotExpired(d, s.start),
 				);
-				return { date: d, open, count: open.length, ...formatDateParts(d) };
+				return { date: d, open, count: open.length };
 			});
 	}, [groupedSlots]);
 
@@ -368,16 +301,9 @@ export default function BookingPage() {
 		});
 	}, [selectedDate]);
 
-	const periodGroups = useMemo(
-		() =>
-			PERIODS.map((p) => ({
-				...p,
-				slots: visibleSlots.filter((s) => p.test(parseTime(s.start)?.[0] ?? 0)),
-			})).filter((p) => p.slots.length),
-		[visibleSlots],
-	);
+	const periodGroups = useMemo(() => groupByPeriod(visibleSlots), [visibleSlots]);
 
-	const dateDisplay = selectedDate ? formatDateParts(selectedDate) : null;
+	const dateDisplay = selectedDate ? dayParts(selectedDate) : null;
 	const hasSchedule = Boolean(selectedDate && selectedTime);
 	const hasAddress = Boolean(address.trim());
 	const timeRange = selectedTime
@@ -438,6 +364,9 @@ export default function BookingPage() {
  };
 
 
+	// The API answers with IDs; the calendar entry reads better with names.
+	const names = { service_name: serviceName, provider_name: provider?.name };
+
 	const loadRazorpayScript = () =>
 		new Promise((resolve) => {
 			if (window.Razorpay) return resolve(true);
@@ -496,7 +425,7 @@ export default function BookingPage() {
 						navigate("/booking-success", {
 							state: {
 								success: true,
-								booking: verifyRes.data.booking,
+								booking: { ...verifyRes.data.booking, ...names },
 								address,
 							},
 							replace: true,
@@ -563,6 +492,7 @@ export default function BookingPage() {
 				payment_method: paymentMethod === "cash" ? "cod" : paymentMethod,
 				...bookingCoordinates(serviceLocation),
 				radius: searchRadius,
+				...(note.trim() && { customer_note: note.trim() }),
 			};
 			const attemptKey = await getBookingAttempt(user?.id, payload);
 			const { data } = await api.post("/api/bookings", payload, {
@@ -578,7 +508,7 @@ export default function BookingPage() {
 			} else {
 				clearBookingAttempt(user?.id, attemptKey);
 				navigate("/booking-success", {
-					state: { success: true, booking: data.booking, address },
+					state: { success: true, booking: { ...data.booking, ...names }, address },
 					replace: true,
 				});
 			}
@@ -727,7 +657,7 @@ export default function BookingPage() {
 								<>
 									<div className="flex items-center gap-2">
 										<div ref={stripRef} className="no-scrollbar flex flex-1 snap-x gap-2 overflow-x-auto p-1">
-											{days.map((d) => <DayChip key={d.date} day={d} selected={selectedDate === d.date} onSelect={pickDay} />)}
+											{days.map((d) => <DayChip key={d.date} date={d.date} full={d.count === 0} selected={selectedDate === d.date} onSelect={pickDay} />)}
 										</div>
 										<div className="hidden flex-col gap-1 md:flex">
 											<button type="button" onClick={() => scrollStrip(1)} aria-label="Later days" className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 hover:bg-mist hover:text-ink"><ChevronRight size={18} /></button>
@@ -751,6 +681,13 @@ export default function BookingPage() {
 									</div>
 								</>
 							)}
+						</Step>
+
+						<Step n={<StickyNote size={16} />} title={`Anything ${firstName} should know?`} hint="Optional" done={Boolean(note.trim())}>
+							<label htmlFor="job-note" className="text-ink-2">Gate code, parking, pets, or what exactly needs doing.</label>
+							<textarea id="job-note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={NOTE_LENGTH} placeholder="The kitchen tap leaks under the sink. Ring flat 4B."
+								className="mt-2 w-full resize-none rounded-xl border border-line-2 bg-sheet p-3.5 text-ink placeholder:text-ink-3" />
+							{note.length > NOTE_LENGTH * 0.8 && <p aria-live="polite" className="mt-1 text-right text-sm text-ink-2">{NOTE_LENGTH - note.length} characters left</p>}
 						</Step>
 
 						<Step n={3} title="How do you want to pay?" done={false} innerRef={payRef}>
@@ -787,7 +724,7 @@ export default function BookingPage() {
 				<div className="mx-auto flex max-w-xl items-center gap-4">
 					<div className="min-w-0">
 						<p className="text-xl font-bold leading-tight text-ink">{formatINR(provider.price)}</p>
-						<p className="truncate text-sm text-ink-2">{hasSchedule ? `${dayTag(selectedDate, dateDisplay.weekday)}, ${formatTime(selectedTime.start_time || selectedTime.start)}` : isOnline ? "Pay now" : "Cash after"}</p>
+						<p className="truncate text-sm text-ink-2">{hasSchedule ? `${dateDisplay.tag}, ${formatTime(selectedTime.start_time || selectedTime.start)}` : isOnline ? "Pay now" : "Cash after"}</p>
 					</div>
 					<Button className="flex-1" loading={isSubmitting} onClick={handleConfirm}>
 						{!hasPlace || isEditingAddress ? "Add address" : !hasSchedule ? "Choose a time" : confirmLabel}

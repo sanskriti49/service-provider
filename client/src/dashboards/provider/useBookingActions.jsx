@@ -5,11 +5,12 @@ import api from "../../api/axiosInstance";
 import ConfirmModal from "../../ui/ConfirmModal";
 import BookingDetailsSheet from "./BookingDetailsSheet";
 import CompletionOtpModal from "./CompletionOtpModal";
+import { bookingDay } from "../../utils/format";
 
 const DONE = { confirmed: "Booking accepted", in_progress: "Job started", completed: "Job finished", cancelled: "Booking cancelled", no_show: "Marked as a no-show" };
 
 /** Accept, decline, start and finish a job. Shared by the overview and the bookings list. */
-export default function useBookingActions({ onUpdated }) {
+export default function useBookingActions({ onUpdated, onStale }) {
 	const [actionLoading, setActionLoading] = useState(null);
 	const [openBooking, setOpenBooking] = useState(null);
 	const [codeBooking, setCodeBooking] = useState(null);
@@ -23,6 +24,8 @@ export default function useBookingActions({ onUpdated }) {
 				status,
 				...(reason && { cancellation_reason: reason }),
 				...(otp && { otp_provided: otp }),
+				// The customer may be moving this booking right now; only accept the time on screen.
+				...(status === "confirmed" && { seen_date: bookingDay(booking.date), seen_start_time: booking.start_time }),
 			});
 			if (data.code === "PAYMENT_CHECK_PENDING") {
 				toast.warning(data.message);
@@ -38,11 +41,12 @@ export default function useBookingActions({ onUpdated }) {
 			const message = error.response?.data?.message || "That didn't go through. Please try again.";
 			if (setError) setError(message);
 			else toast.error(message);
+			if (error.response?.status === 409) { setOpenBooking(null); onStale?.(); }
 			return false;
 		} finally {
 			setActionLoading(null);
 		}
-	}, [onUpdated]);
+	}, [onUpdated, onStale]);
 
 	const accept = (booking) => send(booking, "confirmed");
 	const decline = (booking) => {

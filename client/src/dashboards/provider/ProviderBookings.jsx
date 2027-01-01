@@ -28,7 +28,8 @@ export default function ProviderBookings() {
 		setBookings((prev) => prev.map((b) => (b.booking_id === updated.booking_id ? { ...b, ...updated } : b)));
 		if (["cancelled", "completed"].includes(updated.status)) setReloadKey((key) => key + 1);
 	}, []);
-	const actions = useBookingActions({ onUpdated });
+	const onStale = useCallback(() => setReloadKey((key) => key + 1), []);
+	const actions = useBookingActions({ onUpdated, onStale });
 
 	useEffect(() => {
 		const timer = setTimeout(() => { setSearch(searchTerm); setPage(1); }, 400);

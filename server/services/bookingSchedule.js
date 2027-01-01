@@ -119,7 +119,7 @@ async function assertNoConflicts(client, booking, config) {
   const start = minutes(booking.start_time), end = minutes(booking.end_time);
   if (!hasConflict(rows, start, end)) return;
   if (onlyUnverified(rows, start, end)) throw new BookingError(503, UNVERIFIED);
-  throw new BookingError(409, "Slot conflicts with another booking or its travel buffer");
+  throw new BookingError(409, "That time was just taken, or is too close to another job. Pick another one.");
 }
 async function validateLocationChange(client, booking) {
   const selected = await selectService(client, booking);
@@ -135,9 +135,9 @@ async function validateSchedule(client, booking) {
   if (end >= 1440) throw new BookingError(400, "Service must finish before midnight");
   booking.end_time = time(end);
   const future = await client.query("SELECT ($1::date + $2::time) AT TIME ZONE 'Asia/Kolkata' >= clock_timestamp() + INTERVAL '45 minutes' AS valid", [booking.date, booking.start_time]);
-  if (!future.rows[0].valid) throw new BookingError(400, "Booking requires at least 45 minutes lead time");
+  if (!future.rows[0].valid) throw new BookingError(400, "Choose a time at least 45 minutes from now.");
   const intervals = await workingIntervals(client, booking);
-  if (!intervals.some(slot => minutes(slot.start_time || slot.start) <= start && minutes(slot.end_time || slot.end) >= end)) throw new BookingError(409, "Slot is outside the provider's published working hours");
+  if (!intervals.some(slot => minutes(slot.start_time || slot.start) <= start && minutes(slot.end_time || slot.end) >= end)) throw new BookingError(409, "The provider isn't working at that time. Pick another one.");
   await assertNoConflicts(client, booking, config);
   return selected;
 }

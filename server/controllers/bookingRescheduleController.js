@@ -17,7 +17,7 @@ const target = Joi.object({
 });
 
 const readable = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
-const sayWhen = (date, time) => readable.format(new Date(`${date}T${String(time).slice(0, 5)}:00Z`));
+const sayWhen = (date, time) => readable.format(new Date(`${date}T${String(time).slice(0, 5)}:00Z`)).replace(/\b[ap]m\b/, (half) => half.toUpperCase());
 const startsAt = (date, time) => new Date(`${date}T${String(time).slice(0, 5)}:00+05:30`).getTime();
 // A provider can turn down a request at any time, but not an accepted job in its last two
 // hours. So an accepted job can't be dropped on them with less warning than that.
