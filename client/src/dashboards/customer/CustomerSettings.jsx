@@ -469,7 +469,7 @@ export default function CustomerSettings() {
 						{/* Email */}
 						<Section
 							title="Email"
-							description="We send booking updates and receipts here."
+							description="We send booking updates here."
 						>
 							<ChangeEmail email={user.email} onChanged={keepUser} />
 						</Section>

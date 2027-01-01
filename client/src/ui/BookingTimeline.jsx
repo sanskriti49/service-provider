@@ -7,7 +7,7 @@ const when = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", 
 /** What has happened to a booking so far. Older bookings have no history, so nothing shows for them. */
 export default function BookingTimeline({ booking }) {
 	const [lines, setLines] = useState([]);
-	const { booking_id: id, status, payment_status: payment } = booking;
+	const { booking_id: id, status, payment_status: payment, date, start_time: time } = booking;
 
 	useEffect(() => {
 		const request = new AbortController();
@@ -15,7 +15,7 @@ export default function BookingTimeline({ booking }) {
 			.then(({ data }) => setLines(timelineLines(data.events)))
 			.catch(() => {}); // extra detail: the sheet is complete without it
 		return () => request.abort();
-	}, [id, status, payment]);
+	}, [id, status, payment, date, time]);
 
 	if (lines.length < 2) return null;
 	return (

@@ -15,3 +15,9 @@ test("booking events read as plain sentences, and unknown ones are left out", ()
 	assert.deepEqual(labels, ["Booking requested", "Booking confirmed", "Payment received", "Cancelled by the provider", "Refund started"]);
 	assert.deepEqual(timelineLines(), []);
 });
+
+test("moving a booking shows where it moved to", () => {
+	const line = (to_value) => timelineLines([{ kind: "rescheduled", from_value: "2027-01-08 10:00", to_value, actor: "customer", created_at: "2027-01-01T10:00:00Z" }])[0].label;
+	assert.equal(line("2027-01-09 14:00"), "Moved to Sat, 9 Jan, 2:00 PM");
+	assert.equal(line(null), "Moved to another time");
+});

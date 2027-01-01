@@ -1,4 +1,4 @@
-import { Check, KeyRound, MapPin } from "lucide-react";
+import { Check, KeyRound, MapPin, StickyNote } from "lucide-react";
 import ChatButton from "../../chat/ChatButton";
 import { Button, Slip, StatusPill } from "../../ui/kit";
 import { bookingStart, formatINR, formatTime, relativeDay } from "../../utils/format";
@@ -48,6 +48,7 @@ export default function JobSlip({ booking, actions, className = "" }) {
 				<StatusPill booking={booking} audience="provider" />
 			</div>
 			{booking.address && <a href={mapLink(booking.address)} target="_blank" rel="noreferrer" className="mt-3 flex items-start gap-2 text-[15px] text-ink-2 hover:text-genie hover:underline"><MapPin size={16} aria-hidden="true" className="mt-1 shrink-0" /><span className="line-clamp-2">{booking.address}</span></a>}
+			{booking.customer_note && <p className="mt-3 flex items-start gap-2 text-[15px] text-ink"><StickyNote size={16} aria-hidden="true" className="mt-1 shrink-0 text-lamp-ink" /><span className="line-clamp-2"><span className="sr-only">Customer's note: </span>{booking.customer_note}</span></p>}
 			<div className="mt-4 flex gap-2">
 				<ChatButton booking={booking} />
 				<Button variant="quiet" size="sm" onClick={() => actions.open(booking)}>View details</Button>

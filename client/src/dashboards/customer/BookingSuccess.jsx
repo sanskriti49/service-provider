@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Check, Copy, MapPin, Pencil } from "lucide-react";
 import Logo from "../../ui/Logo";
 import { Button, Slip } from "../../ui/kit";
-import { bookingDay, formatDay, formatINR, formatTime, shortRef } from "../../utils/format";
+import { formatDay, formatINR, formatTime, shortRef } from "../../utils/format";
+import { downloadBookingIcs } from "../../utils/calendar";
 import api from "../../api/axiosInstance";
 import { addressCandidates, createRequestGuard } from "../../utils/serviceLocation";
 
@@ -125,48 +126,6 @@ export default function BookingSuccess() {
 		}
 	};
 
-	const downloadIcs = () => {
-		const day = String(bookingDay(booking.date)).replaceAll("-", "");
-		const hhmmss = (t, addHour = 0) => {
-			const [h = "00", m = "00"] = String(t).split(":");
-			const hour = Math.min(Number(h) + addHour, 23);
-			const minute = hour === 23 && Number(h) + addHour > 23 ? 59 : Number(m);
-			return `${String(hour).padStart(2, "0")}${String(minute).padStart(2, "0")}00`;
-		};
-		const start = `${day}T${hhmmss(booking.start_time)}`;
-		const end = booking.end_time
-			? `${day}T${hhmmss(booking.end_time)}`
-			: `${day}T${hhmmss(booking.start_time, 1)}`;
-		const stamp =
-			new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-		const esc = (s) =>
-			String(s)
-				.replace(/([,;\\])/g, "\\$1")
-				.replace(/\n/g, "\\n");
-
-		const ics = [
-			"BEGIN:VCALENDAR",
-			"VERSION:2.0",
-			"PRODID:-//Booking//EN",
-			"BEGIN:VEVENT",
-			`UID:booking-${booking.booking_id}@bookings`,
-			`DTSTAMP:${stamp}`,
-			`DTSTART:${start}`,
-			`DTEND:${end}`,
-			"SUMMARY:Service booking",
-			`LOCATION:${esc(address || "")}`,
-			"END:VEVENT",
-			"END:VCALENDAR",
-		].join("\r\n");
-
-		const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
-		const a = document.createElement("a");
-		a.href = url;
-		a.download = `booking-${booking.booking_id}.ics`;
-		a.click();
-		URL.revokeObjectURL(url);
-	};
-
 	if (!isValid) {
 		return <Navigate to="/" replace />;
 	}
@@ -194,7 +153,7 @@ export default function BookingSuccess() {
 							</li>
 						))}
 					</ol>
-					<div className="mt-8 flex flex-wrap gap-2"><Button to="/dashboard/bookings">View my bookings</Button><Button variant="secondary" icon={CalendarPlus} onClick={downloadIcs}>Add to calendar</Button></div>
+					<div className="mt-8 flex flex-wrap gap-2"><Button to="/dashboard/bookings">View my bookings</Button><Button variant="secondary" icon={CalendarPlus} onClick={() => downloadBookingIcs(booking, { address })}>Add to calendar</Button></div>
 				</div>
 
 				<Slip as="section" aria-label="Booking details" stub={

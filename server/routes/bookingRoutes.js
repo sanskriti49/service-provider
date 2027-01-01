@@ -22,6 +22,8 @@ const authMiddleware = require("../middleware/authMiddleware");
 const { bookingLimiter } = require("../middleware/rateLimiter");
 const db = require("../config/db");
 const { listReplacements, replacementOptions, confirmReplacement } = require("../controllers/bookingReplacementController");
+const { rescheduleOptions, rescheduleBooking } = require("../controllers/bookingRescheduleController");
+const { getReceipt } = require("../controllers/receiptController");
 
 function allowRoles(...roles) {
 	return (req, res, next) => {
@@ -168,6 +170,9 @@ router.post(
 );
 
 router.get("/:booking_id/timeline", authMiddleware, getBookingTimeline);
+router.get("/:booking_id/receipt", authMiddleware, allowRoles("customer"), getReceipt);
+router.get("/:booking_id/reschedule", authMiddleware, allowRoles("customer"), rescheduleOptions);
+router.post("/:booking_id/reschedule", bookingLimiter, authMiddleware, allowRoles("customer"), rescheduleBooking);
 
 router.put("/:booking_id/status", authMiddleware, require("../middleware/adminAudit"), updateBookingStatus);
 

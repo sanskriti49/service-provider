@@ -119,7 +119,7 @@ async function assertNoConflicts(client, booking, config) {
   const start = minutes(booking.start_time), end = minutes(booking.end_time);
   if (!hasConflict(rows, start, end)) return;
   if (onlyUnverified(rows, start, end)) throw new BookingError(503, UNVERIFIED);
-  throw new BookingError(409, "Slot conflicts with another booking or its travel buffer");
+  throw new BookingError(409, "That time was just taken, or is too close to another job. Pick another one.");
 }
 async function validateLocationChange(client, booking) {
   const selected = await selectService(client, booking);
@@ -135,9 +135,9 @@ async function validateSchedule(client, booking) {
   if (end >= 1440) throw new BookingError(400, "Service must finish before midnight");
   booking.end_time = time(end);
   const future = await client.query("SELECT ($1::date + $2::time) AT TIME ZONE 'Asia/Kolkata' >= clock_timestamp() + INTERVAL '45 minutes' AS valid", [booking.date, booking.start_time]);
-  if (!future.rows[0].valid) throw new BookingError(400, "Booking requires at least 45 minutes lead time");
+  if (!future.rows[0].valid) throw new BookingError(400, "Choose a time at least 45 minutes from now.");
   const intervals = await workingIntervals(client, booking);
-  if (!intervals.some(slot => minutes(slot.start_time || slot.start) <= start && minutes(slot.end_time || slot.end) >= end)) throw new BookingError(409, "Slot is outside the provider's published working hours");
+  if (!intervals.some(slot => minutes(slot.start_time || slot.start) <= start && minutes(slot.end_time || slot.end) >= end)) throw new BookingError(409, "The provider isn't working at that time. Pick another one.");
   await assertNoConflicts(client, booking, config);
   return selected;
 }
@@ -167,7 +167,8 @@ async function getAvailability(client, {
   preferredStart,
   latitude,
   longitude,
-  radius
+  radius,
+  ignoreBooking = null
 }, now = new Date(), loaded = null) {
   const selected = loaded?.selected || await selectService(client, {
       provider_id,
@@ -185,7 +186,7 @@ async function getAvailability(client, {
   const endDate = lastDate(from, days);
   const [master, exceptions, legacy, bookings] = loaded ? [{ rows: loaded.calendar.master }, { rows: loaded.calendar.exceptions }, { rows: [{ availability: loaded.calendar.legacy }] }, { rows: loaded.calendar.bookings }] : await Promise.all([client.query("SELECT day_of_week,start_time,end_time FROM provider_master_availability WHERE provider_id=$1", [provider_id]), client.query("SELECT TO_CHAR(date,'YYYY-MM-DD') AS date_str,is_available,override_slots FROM provider_date_exceptions WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date", [provider_id, from, endDate]), client.query("SELECT availability FROM providers WHERE user_id=$1", [provider_id]), client.query(`SELECT TO_CHAR(date,'YYYY-MM-DD') AS date_str,start_time,end_time,latitude,longitude,
    (SELECT name FROM services WHERE id=bookings.service_id) AS service_name FROM bookings
-   WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date AND ${activeBookingPredicate} ORDER BY date,start_time,booking_id`, [provider_id, from, endDate])]);
+   WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date AND ($4::uuid IS NULL OR booking_id<>$4) AND ${activeBookingPredicate} ORDER BY date,start_time,booking_id`, [provider_id, from, endDate, ignoreBooking])]);
   const snapshot = {
     master: master.rows,
     exceptions: exceptions.rows,

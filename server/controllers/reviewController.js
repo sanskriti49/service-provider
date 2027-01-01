@@ -5,6 +5,9 @@ const eventQueue = require("../utils/eventQueue");
 const UUID_REGEX =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+// Null until there is something to average. A made-up score would be a lie to both sides.
+const score = (value) => (value == null ? null : Number(value));
+
 async function resolveProviderId(clientOrPool, idOrCustomId) {
 	if (!idOrCustomId) return null;
 	const value = String(idOrCustomId).trim();
@@ -137,7 +140,7 @@ async function createReview(req, res, next) {
 			[targetProviderId],
 		);
 
-		const newRating = parseFloat(avgRes.rows[0]?.avg_rating) || 5.0;
+		const newRating = Number(avgRes.rows[0].avg_rating);
 		await client.query(
 			`UPDATE providers SET rating = $1 WHERE user_id = $2`,
 			[newRating, targetProviderId],
@@ -145,12 +148,14 @@ async function createReview(req, res, next) {
 
 		const cRes = await client.query(`SELECT name FROM users WHERE id = $1`, [customerId]);
 		const customerName = cRes.rows[0]?.name || "A customer";
+		const words = (comment || "").trim();
+		const quote = words.length > 80 ? `${words.slice(0, 79).trimEnd()}…` : words;
 		await eventQueue.publish(
 			"SEND_NOTIFICATION",
 			{
 				userId: targetProviderId,
-				title: "New Review Received ⭐",
-				message: `${customerName} rated you ${numRating} stars: "${comment ? comment.substring(0, 80) : 'Great service!'}"`,
+				title: "New review",
+				message: `${customerName} rated you ${numRating} ${numRating === 1 ? "star" : "stars"}${quote ? `: "${quote}"` : "."}`,
 				type: "review_received",
 				notifData: {
 					rating: numRating,
@@ -213,13 +218,13 @@ async function getProviderReviews(req, res, next) {
 			db.query(
 				`SELECT 
 					COUNT(*) AS total_reviews,
-					ROUND(COALESCE(AVG(rating), 5.0)::numeric, 1) AS average_rating,
+					ROUND(AVG(rating)::numeric, 1) AS average_rating,
 					COUNT(CASE WHEN rating = 5 THEN 1 END) AS count_5,
 					COUNT(CASE WHEN rating = 4 THEN 1 END) AS count_4,
 					COUNT(CASE WHEN rating = 3 THEN 1 END) AS count_3,
 					COUNT(CASE WHEN rating = 2 THEN 1 END) AS count_2,
 					COUNT(CASE WHEN rating = 1 THEN 1 END) AS count_1,
-					ROUND((COUNT(CASE WHEN rating >= 4 THEN 1 END)::numeric / GREATEST(COUNT(*), 1)::numeric * 100)) AS satisfaction_rate
+					ROUND((COUNT(CASE WHEN rating >= 4 THEN 1 END)::numeric / NULLIF(COUNT(*), 0)::numeric * 100)) AS satisfaction_rate
 				 FROM reviews
 				 WHERE provider_id = $1`,
 				[targetProviderId],
@@ -232,8 +237,8 @@ async function getProviderReviews(req, res, next) {
 		const responsePayload = {
 			provider_id: targetProviderId,
 			total_reviews: total,
-			average_rating: parseFloat(stats.average_rating) || 5.0,
-			satisfaction_rate: parseInt(stats.satisfaction_rate, 10) || 100,
+			average_rating: score(stats.average_rating),
+			satisfaction_rate: score(stats.satisfaction_rate),
 			distribution: {
 				5: parseInt(stats.count_5, 10) || 0,
 				4: parseInt(stats.count_4, 10) || 0,
@@ -275,13 +280,13 @@ async function getMyProviderReviews(req, res, next) {
 		const statsRes = await db.query(
 			`SELECT 
 				COUNT(*) AS total_reviews,
-				ROUND(COALESCE(AVG(rating), 5.0)::numeric, 1) AS average_rating,
+				ROUND(AVG(rating)::numeric, 1) AS average_rating,
 				COUNT(CASE WHEN rating = 5 THEN 1 END) AS count_5,
 				COUNT(CASE WHEN rating = 4 THEN 1 END) AS count_4,
 				COUNT(CASE WHEN rating = 3 THEN 1 END) AS count_3,
 				COUNT(CASE WHEN rating = 2 THEN 1 END) AS count_2,
 				COUNT(CASE WHEN rating = 1 THEN 1 END) AS count_1,
-				ROUND((COUNT(CASE WHEN rating >= 4 THEN 1 END)::numeric / GREATEST(COUNT(*), 1)::numeric * 100)) AS satisfaction_rate
+				ROUND((COUNT(CASE WHEN rating >= 4 THEN 1 END)::numeric / NULLIF(COUNT(*), 0)::numeric * 100)) AS satisfaction_rate
 			 FROM reviews
 			 WHERE provider_id = $1`,
 			[providerId],
@@ -332,8 +337,8 @@ async function getMyProviderReviews(req, res, next) {
 
 		res.json({
 			total_reviews: total,
-			average_rating: parseFloat(stats.average_rating) || 5.0,
-			satisfaction_rate: parseInt(stats.satisfaction_rate, 10) || 100,
+			average_rating: score(stats.average_rating),
+			satisfaction_rate: score(stats.satisfaction_rate),
 			distribution: {
 				5: parseInt(stats.count_5, 10) || 0,
 				4: parseInt(stats.count_4, 10) || 0,
@@ -451,7 +456,7 @@ async function getAllReviews(req, res, next) {
 		const countQuery = `
 			SELECT 
 				COUNT(*) AS total,
-				ROUND(COALESCE(AVG(r.rating), 5.0)::numeric, 1) AS avg_rating,
+				ROUND(AVG(r.rating)::numeric, 1) AS avg_rating,
 				COUNT(CASE WHEN r.rating = 5 THEN 1 END) AS count_5,
 				COUNT(CASE WHEN r.rating = 4 THEN 1 END) AS count_4,
 				COUNT(CASE WHEN r.rating = 3 THEN 1 END) AS count_3,
@@ -495,11 +500,11 @@ async function getAllReviews(req, res, next) {
 		const total = parseInt(stats.total, 10) || 0;
 		const count5 = parseInt(stats.count_5, 10) || 0;
 		const count4 = parseInt(stats.count_4, 10) || 0;
-		const satisfactionRate = total > 0 ? Math.round(((count5 + count4) / total) * 100) : 98;
+		const satisfactionRate = total > 0 ? Math.round(((count5 + count4) / total) * 100) : null;
 
 		res.json({
 			total_reviews: total,
-			average_rating: parseFloat(stats.avg_rating) || 5.0,
+			average_rating: score(stats.avg_rating),
 			satisfaction_rate: satisfactionRate,
 			page: parseInt(page, 10) || 1,
 			limit: numLimit,

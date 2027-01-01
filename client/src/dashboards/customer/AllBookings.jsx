@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, ListFilter, Plus, Repeat, Search, Star, X } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, ListFilter, Plus, Repeat, Search, Star, X } from "lucide-react";
 import BookingDetailsSheet from "./BookingDetailsSheet";
 import BookingPaymentRecovery from "./BookingPaymentRecovery";
 import BookingReplacementRecovery from "./BookingReplacementRecovery";
+import RescheduleSheet from "./RescheduleSheet";
 import ConfirmModal from "../../ui/ConfirmModal";
 import api from "../../api/axiosInstance";
 import ServicePicture from "../../ui/ServicePicture";
 import ChatButton from "../../chat/ChatButton";
 import { bookingStart, formatDay, formatINR, formatTime, relativeDay } from "../../utils/format";
 import { activeCode, displayStatus } from "../../utils/bookingStatus";
+import { canChangeTime } from "../../utils/slots";
 import { Button, EmptyState, ErrorState, PageHeader, Skeleton, StatusPill } from "../../ui/kit";
 
 
@@ -47,7 +49,7 @@ const fieldCls =
 
 const primaryBtn = "bg-genie text-white font-semibold hover:bg-genie-deep transition-colors";
 
-function BookingRow({ item, tab, busy, onOpen, onCancel, onRebook }) {
+function BookingRow({ item, tab, busy, onOpen, onCancel, onChangeTime, onRebook }) {
 	const status = displayStatus(item);
 	const start = bookingStart(item);
 	const started = start ? start.getTime() < Date.now() : false;
@@ -77,6 +79,7 @@ function BookingRow({ item, tab, busy, onOpen, onCancel, onRebook }) {
 					{item.status === "completed" && <Button variant="secondary" size="sm" icon={Star} onClick={() => onOpen(item)}>Review</Button>}
 					{item.replacement_offered && <Button size="sm" to={`?tab=recovery&replacement=${item.booking_id}`}>Replacement options</Button>}
 					{canRebook && <Button variant="secondary" size="sm" icon={Repeat} onClick={() => onRebook(item)}>Book again</Button>}
+					{canChangeTime(item) && <Button variant="secondary" size="sm" icon={CalendarClock} onClick={() => onChangeTime(item)}>Change time</Button>}
 					{canCancel && <Button variant="quiet" size="sm" className="ml-auto !text-rust hover:!bg-rust-tint" loading={busy} onClick={() => onCancel(item.booking_id)}>Cancel</Button>}
 				</div>
 			)}
@@ -135,6 +138,7 @@ export default function AllBookings() {
 	const [debouncedSearch, setDebouncedSearch] = useState("");
 	const [actionLoading, setActionLoading] = useState(null);
 	const [selectedBooking, setSelectedBooking] = useState(null);
+	const [movingBooking, setMovingBooking] = useState(null);
 	const [showFilters, setShowFilters] = useState(false);
 
 	const [meta, setMeta] = useState({
@@ -668,6 +672,7 @@ export default function AllBookings() {
 													busy={actionLoading === item.booking_id}
 													onOpen={setSelectedBooking}
 													onCancel={(id) => handleStatusUpdate(id, "cancelled")}
+													onChangeTime={setMovingBooking}
 													onRebook={handleRebook}
 												/>
 											))}
@@ -721,7 +726,17 @@ export default function AllBookings() {
 						booking={selectedBooking}
 						onClose={() => setSelectedBooking(null)}
 						onCancelBooking={handleStatusUpdate}
+						onChangeTime={(booking) => { setSelectedBooking(null); setMovingBooking(booking); }}
 						actionLoading={actionLoading}
+					/>
+				)}
+			</AnimatePresence>
+			<AnimatePresence>
+				{movingBooking && (
+					<RescheduleSheet
+						booking={movingBooking}
+						onClose={() => setMovingBooking(null)}
+						onMoved={() => { setMovingBooking(null); setReloadKey((key) => key + 1); }}
 					/>
 				)}
 			</AnimatePresence>

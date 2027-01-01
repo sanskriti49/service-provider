@@ -109,6 +109,7 @@ flowchart TD
 - **Tier 1 (Redis Edge Lock):** Employs the **single-Redis lock pattern** (`SET lock:slot <token> PX 15000 NX`) with atomic Lua script releasing. Under concurrent booking spikes, conflicting requests fail fast with HTTP 409 before entering the booking transaction.
 - **Tier 2 (PostgreSQL advisory lock):** One transaction at a time decides about a provider's day, so checking a slot and taking it is one step. A row lock can't do this: there is no row yet.
 - **Tier 3 (exclusion constraint):** PostgreSQL itself refuses overlapping active bookings, whoever writes them.
+- **Rescheduling and days off:** A customer can move a booking in place (twice at most, same price and codes). Both days are locked in date order, so bookings trading days cannot deadlock. Providers can close single days or a holiday without touching their weekly hours. See [the booking rules](docs/STATE_MACHINE.md).
 
 ### 4. 🛡️ API Rate Limiting & Circuit Breakers (Chaos Resilience)
 

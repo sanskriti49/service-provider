@@ -142,7 +142,7 @@ function AccountNotice({ user, onOpenKyc }) {
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function Today({ user, stats, jobs, earnings, loadError, onRetry, onUpdated, onOpenKyc }) {
-	const actions = useBookingActions({ onUpdated });
+	const actions = useBookingActions({ onUpdated, onStale: onUpdated });
 	const { pending, overdue, now, later } = useMemo(() => {
 		const today = bookingDay(new Date().toISOString());
 		const sorted = jobs.filter((b) => displayStatus(b) !== "expired").sort((a, b) => (bookingStart(a) ?? 0) - (bookingStart(b) ?? 0));

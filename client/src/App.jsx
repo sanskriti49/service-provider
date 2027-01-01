@@ -67,6 +67,7 @@ const CustomerProfile = lazy(
 	() => import("./dashboards/customer/CustomerProfile"),
 );
 const NotFound = lazy(() => import("./pages/NotFound"));
+const BookingReceipt = lazy(() => import("./dashboards/customer/BookingReceipt"));
 const AllBookings = lazy(() => import("./dashboards/customer/AllBookings"));
 
 const router = createBrowserRouter([
@@ -149,6 +150,14 @@ const router = createBrowserRouter([
 				element: (
 					<ProtectedRoute allowed={["customer"]}>
 						<BookingSuccess />
+					</ProtectedRoute>
+				),
+			},
+			{
+				path: "/dashboard/bookings/:bookingId/receipt",
+				element: (
+					<ProtectedRoute allowed={["customer"]}>
+						<BookingReceipt />
 					</ProtectedRoute>
 				),
 			},

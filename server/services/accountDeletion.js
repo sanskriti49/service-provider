@@ -28,7 +28,7 @@ async function deleteAccount(userId) {
 			photo = NULL, bio = NULL, location = NULL, address = NULL, lat = NULL, lng = NULL, temp_email = NULL, temp_email_otp = NULL,
 			temp_email_expires = NULL, reset_password_token = NULL, reset_password_expires = NULL, email_verified_at = NULL,
 			deleted_at = clock_timestamp() WHERE id = $1`, [userId]);
-		await client.query("UPDATE bookings SET address = NULL, latitude = NULL, longitude = NULL WHERE user_id = $1", [userId]);
+		await client.query("UPDATE bookings SET address = NULL, latitude = NULL, longitude = NULL, customer_note = NULL WHERE user_id = $1", [userId]);
 		await client.query(`UPDATE providers SET status = 'suspended', is_verified = FALSE, verification_badge = NULL, availability = '[]', description = NULL,
 			kyc_doc_type = NULL, kyc_doc_number = NULL, kyc_doc_front = NULL, kyc_doc_back = NULL WHERE user_id = $1`, [userId]);
 		await client.query("UPDATE support_tickets SET name = 'Deleted user', email = 'deleted@deleted.invalid' WHERE user_id = $1", [userId]);

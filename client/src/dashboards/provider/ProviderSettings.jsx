@@ -17,6 +17,7 @@ import { Avatar } from "../../ui/kit";
 import ServiceBaseLocation from "../../ui/ServiceBaseLocation";
 import ChangeEmail from "../../ui/ChangeEmail";
 import SignedInDevices from "../../ui/SignedInDevices";
+import DaysOff from "./DaysOff";
 import { validCoordinates } from "../../utils/serviceLocation";
 
 function normalizePhone(raw = "") {
@@ -703,6 +704,10 @@ export default function ProviderSettings() {
 						<SubmitBtn loading={scheduleLoading} disabled={scheduleState === "loading" || scheduleState === "error"}>Save hours</SubmitBtn>
 					</div>
 				</form>
+			</Card>
+
+			<Card id="days-off" title="Days off" subtitle="Close single days or a whole holiday. Your weekly hours stay as they are.">
+				<DaysOff providerId={authUser?.custom_id || authUser?.id} />
 			</Card>
 
 			<Card id="email" title="Email" subtitle="Where we send updates about your bookings. Customers don't see it.">
