@@ -158,14 +158,13 @@ async function ensureProvidersForPool(pool, poolName) {
 
 				await client.query(
 					`INSERT INTO providers (
-						user_id, rating, availability, status, is_verified, verification_badge, kyc_status, verified_at, approved_at
+						user_id, rating, availability, status, approved_at
 					 )
-					 VALUES ($1,$2,$3,'approved',TRUE,'pro','verified',NOW(),NOW())
+					 VALUES ($1,$2,$3,'approved',NOW())
 					 ON CONFLICT (user_id) DO UPDATE SET
 						rating = EXCLUDED.rating,
 						availability = EXCLUDED.availability,
-						status = 'approved',
-						is_verified = TRUE`,
+						status = 'approved'`,
 					[userId, rating, JSON.stringify(masterSchedule)]
 				);
 
@@ -255,7 +254,7 @@ async function ensureProvidersForPool(pool, poolName) {
 			}
 		}
 
-		console.log(`🎉 Success! All services now have active, verified providers.`);
+		console.log(`🎉 Success! All services now have active providers.`);
 	} finally {
 		client.release();
 	}

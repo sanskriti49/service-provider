@@ -106,4 +106,9 @@ function demoBio(slug, n = 0) {
 	return `${does[n % does.length]} ${tips[(n + Math.floor(n / does.length)) % tips.length]}`;
 }
 
-module.exports = { demoBio, BIOS, FEMALE_SERVICES, MALE_SERVICES };
+/** Every bio demoBio can write, which is how scripts recognise a demo provider. */
+function allDemoBios() {
+	return [...Object.values(BIOS), OTHER].flatMap(([does, tips]) => does.flatMap((line) => tips.map((tip) => `${line} ${tip}`)));
+}
+
+module.exports = { demoBio, allDemoBios, BIOS, FEMALE_SERVICES, MALE_SERVICES };
