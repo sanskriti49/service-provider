@@ -43,11 +43,23 @@ requests 80%; otherwise cancellation requests 100%. Customer-reported no-show
 requests 100%; provider-reported no-show does not automatically refund. These are
 current application policies, not universal payment-provider rules.
 
+The customer can move a pending, booked or confirmed booking instead of cancelling it.
+It stays the same row: status, price, payment and codes don't change, so no refund is
+involved. The new time passes the same checks as a new booking, within the next 14 days.
+A booking moves twice at most. An accepted one can't be moved in its last two hours, which
+would be a way around the late cancellation charge, nor to a time less than two hours away,
+when the provider could no longer cancel. A moved request gets a fresh 24 hours for an
+answer, and its reminders are sent again. Accepting with `seen_date` and `seen_start_time`
+is refused when the customer has moved the booking since.
+
+Days off (`provider_date_exceptions`) close a day to new and moved bookings. They never
+cancel one: jobs already booked stay until somebody cancels them.
+
 Five wrong arrival or completion codes lock code entry for 15 minutes, doubling with
 each further five up to a day. The count is committed even though the request fails.
 A new completion code from the customer clears the lock.
 
-Every insert and every change of `status` or `payment_status` is appended to
+Every insert and every change of `status`, `payment_status` or start time is appended to
 `booking_events` by a database trigger, so no code path can change a booking without
 leaving a trace. `GET /api/bookings/:id/timeline` returns it to the two participants
 and administrators; anyone else gets the same 404 as for a booking that doesn't exist.
@@ -82,6 +94,10 @@ Creation: provider/day advisory lock -> schedule checks -> insert -> commit.
 Mutations/finalization/refund sync: provider/day advisory lock -> booking row lock
 -> financial/transition checks -> changes -> commit. Chat locks its booking row
 before allocating a persisted message ID; it never acquires a schedule lock.
+Moving a booking holds two provider/day locks, taken in date order; if the booking changed
+day while waiting, it answers 409 rather than take a third out of order. Adding days off
+takes the lock of each day, also in date order, so a booking made at the same moment is
+either counted or refused.
 External refund I/O happens outside database transactions.
 
 Use the tests in [ENGINEERING.md](ENGINEERING.md) to demonstrate these behaviors.

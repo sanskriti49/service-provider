@@ -68,6 +68,15 @@ async function checkPostGisSupport(clientOrPool) {
   }
 }
 
+// Working hours as the booking calendar reads them: one clock-time stretch within a day.
+const workingHours = Joi.array().max(50).items(
+	Joi.object({
+		day: Joi.number().integer().min(0).max(6).required(),
+		start: Joi.string().pattern(/^(?:[01]\d|2[0-3]):[0-5]\d(?::\d{2})?$/).required(),
+		end: Joi.string().pattern(/^(?:[01]\d|2[0-3]):[0-5]\d(?::\d{2})?$/).required(),
+	}).custom((rule, helpers) => (rule.start < rule.end ? rule : helpers.message("The end of a working day has to be after its start"))),
+).messages({ "string.pattern.base": "Working hours must be times like 09:00" });
+
 const providerSchema = Joi.object({
 	name: Joi.string().min(3).max(100).required(),
 	email: Joi.string().email().lowercase().required(),
@@ -91,15 +100,7 @@ const providerSchema = Joi.object({
 		.optional(),
 	price: Joi.number().min(0).optional(),
 	price_unit: Joi.string().optional().default("fixed"),
-	availability: Joi.array()
-		.items(
-			Joi.object({
-				day: Joi.number().min(0).max(6).required(),
-				start: Joi.string().required(),
-				end: Joi.string().required(),
-			}),
-		)
-		.optional(),
+	availability: workingHours.optional(),
 	kyc_doc_type: Joi.string()
 		.valid("aadhaar", "driving_license", "certificate")
 		.required(),
@@ -128,7 +129,7 @@ const providerUpdateSchema = Joi.object({
 	service_id: Joi.string().uuid().optional(),
 	price: Joi.number().min(0).optional(),
 	price_unit: Joi.string().optional(),
-	availability: Joi.array().optional(),
+	availability: workingHours.optional(),
 }).custom(pairedCoordinates);
 
 function localDateStr(dt) {
@@ -154,12 +155,12 @@ async function insertSlots(client, userId, schedule) {
 		}
 	}
 
-	for (const rule of uniqueSchedule) {
+	if (uniqueSchedule.length) {
 		await client.query(
 			`INSERT INTO provider_master_availability (provider_id, day_of_week, start_time, end_time)
-             VALUES ($1,$2,$3,$4)
+             SELECT $1, * FROM UNNEST($2::int[], $3::time[], $4::time[])
              ON CONFLICT (provider_id, day_of_week, start_time, end_time) DO NOTHING`,
-			[userId, rule.day, rule.start, rule.end],
+			[userId, uniqueSchedule.map((rule) => rule.day), uniqueSchedule.map((rule) => rule.start), uniqueSchedule.map((rule) => rule.end)],
 		);
 	}
 
@@ -167,18 +168,13 @@ async function insertSlots(client, userId, schedule) {
 		userId,
 	]);
 
-	for (const s of generateRealSlots(uniqueSchedule)) {
-		let cleanDateStr;
-		if (s.date instanceof Date) {
-			cleanDateStr = localDateStr(s.date);
-		} else {
-			cleanDateStr = String(s.date).substring(0, 10);
-		}
-
+	// A month of hourly slots is a few hundred rows: one statement, not one trip each.
+	const slots = generateRealSlots(uniqueSchedule);
+	if (slots.length) {
 		await client.query(
 			`INSERT INTO availability_slots (provider_id, date, start_time, end_time)
-             VALUES ($1,$2::date,$3,$4)`,
-			[userId, cleanDateStr, s.start_time, s.end_time],
+             SELECT $1, * FROM UNNEST($2::date[], $3::time[], $4::time[])`,
+			[userId, slots.map((s) => s.date), slots.map((s) => s.start_time), slots.map((s) => s.end_time)],
 		);
 	}
 }
@@ -534,7 +530,11 @@ async function getProviders(req, res, next) {
     const page = providers.slice(pageEnd - limitNum, pageEnd);
     const details = await loadOffers(page);
     const found = {
-      providers: page.filter(p => details.has(p.offer_id)).map(({ offer_id, ...p }) => ({ ...details.get(offer_id), ...p })),
+      // The base is often the provider's home. Anyone can search, so they get a distance, not the spot.
+      providers: page.filter(p => details.has(p.offer_id)).map(p => {
+        const { offer_id, lat: _lat, lng: _lng, distance_km, ...shown } = { ...details.get(p.offer_id), ...p };
+        return { ...shown, distance_km: distance_km == null ? null : Math.round(distance_km * 10) / 10 };
+      }),
       // With a day chosen this counts the ones checked so far; X-Has-More says if there may be others.
       total: providers.length,
       hasMore: providers.length > pageEnd || unchecked > 0
@@ -584,7 +584,7 @@ async function getProviderById(req, res, next) {
 		if(selectedService!==undefined && (typeof selectedService!=="string" || selectedService.length>100))return res.status(400).json({error:"Invalid service identifier"});
 		const providerRes = await db.query(
 			`SELECT u.id, u.name, u.role, u.custom_id,
-                    u.location, u.lat, u.lng, u.photo, u.bio,
+                    u.location, u.photo, u.bio,
                     p.rating AS rating, p.availability,
                     ps.price, ps.price_unit, 
                     s.name AS service, s.slug AS service_slug, s.id AS service_id,
@@ -633,17 +633,6 @@ async function getProviderById(req, res, next) {
 			}
 		}
 
-		if (weeklyAvailability.length === 0) {
-			weeklyAvailability = [
-				{ day: 1, start: "09:00", end: "18:00" },
-				{ day: 2, start: "09:00", end: "18:00" },
-				{ day: 3, start: "09:00", end: "18:00" },
-				{ day: 4, start: "09:00", end: "18:00" },
-				{ day: 5, start: "09:00", end: "18:00" },
-				{ day: 6, start: "10:00", end: "17:00" },
-			];
-		}
-
 		const servicesRes = await db.query(
 			`SELECT s.id, s.name, s.slug, s.description, s.image_url,
                     ps.price, ps.price_unit, ps.is_visible
@@ -671,6 +660,7 @@ async function getProviderById(req, res, next) {
 				 WHERE s.provider_id = $1 
 				   AND s.date >= CURRENT_DATE 
 				   AND s.date <= CURRENT_DATE + INTERVAL '30 days'
+				   AND NOT EXISTS (SELECT 1 FROM provider_date_exceptions x WHERE x.provider_id = s.provider_id AND x.date = s.date AND NOT x.is_available)
 				 ORDER BY s.date, s.start_time`,
 				[provider.id],
 			);
@@ -902,6 +892,11 @@ async function addProviderService(req, res, next) {
 				end: availability.endTime || "18:00:00",
 			}));
 
+			const { error: badHours } = workingHours.validate(customSchedule);
+			if (badHours) {
+				await client.query("ROLLBACK");
+				return res.status(400).json({ error: badHours.details[0].message });
+			}
 			await insertSlots(client, providerId, customSchedule);
 		}
 

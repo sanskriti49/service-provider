@@ -167,7 +167,8 @@ async function getAvailability(client, {
   preferredStart,
   latitude,
   longitude,
-  radius
+  radius,
+  ignoreBooking = null
 }, now = new Date(), loaded = null) {
   const selected = loaded?.selected || await selectService(client, {
       provider_id,
@@ -185,7 +186,7 @@ async function getAvailability(client, {
   const endDate = lastDate(from, days);
   const [master, exceptions, legacy, bookings] = loaded ? [{ rows: loaded.calendar.master }, { rows: loaded.calendar.exceptions }, { rows: [{ availability: loaded.calendar.legacy }] }, { rows: loaded.calendar.bookings }] : await Promise.all([client.query("SELECT day_of_week,start_time,end_time FROM provider_master_availability WHERE provider_id=$1", [provider_id]), client.query("SELECT TO_CHAR(date,'YYYY-MM-DD') AS date_str,is_available,override_slots FROM provider_date_exceptions WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date", [provider_id, from, endDate]), client.query("SELECT availability FROM providers WHERE user_id=$1", [provider_id]), client.query(`SELECT TO_CHAR(date,'YYYY-MM-DD') AS date_str,start_time,end_time,latitude,longitude,
    (SELECT name FROM services WHERE id=bookings.service_id) AS service_name FROM bookings
-   WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date AND ${activeBookingPredicate} ORDER BY date,start_time,booking_id`, [provider_id, from, endDate])]);
+   WHERE provider_id=$1 AND date BETWEEN $2::date AND $3::date AND ($4::uuid IS NULL OR booking_id<>$4) AND ${activeBookingPredicate} ORDER BY date,start_time,booking_id`, [provider_id, from, endDate, ignoreBooking])]);
   const snapshot = {
     master: master.rows,
     exceptions: exceptions.rows,

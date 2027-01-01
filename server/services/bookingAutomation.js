@@ -31,11 +31,12 @@ function createBookingAutomation({ db, publish, ledger = defaultLedger, batch = 
 
 	// A cash request holds the provider's slot and leaves the customer waiting until it is
 	// answered. Lapse it after a day, or shortly before the start, and offer someone else.
+	// Moving it asks the provider a new question, so the day starts again.
 	const lapseUnanswered = () => transaction(async (client) => {
 		const { rows } = await client.query(`SELECT b.booking_id, b.user_id, b.provider_id, s.name AS service_name
 			FROM bookings b LEFT JOIN services s ON s.id = b.service_id
 			WHERE b.status = 'pending' AND b.payment_method = 'cod'
-			AND (b.created_at < clock_timestamp() - $1 * INTERVAL '1 hour' OR ${STARTS_AT} < clock_timestamp() + INTERVAL '15 minutes')
+			AND ((b.created_at < clock_timestamp() - $1 * INTERVAL '1 hour' AND (b.rescheduled_at IS NULL OR b.rescheduled_at < clock_timestamp() - $1 * INTERVAL '1 hour')) OR ${STARTS_AT} < clock_timestamp() + INTERVAL '15 minutes')
 			ORDER BY b.created_at LIMIT $2 FOR UPDATE OF b SKIP LOCKED`, [RESPONSE_HOURS, batch]);
 		for (const booking of rows) {
 			await client.query(`UPDATE bookings SET status = 'expired', action_by = 'system', replacement_offered = true,

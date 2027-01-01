@@ -92,6 +92,7 @@ async function createBooking(req, res) {
         end_time: Joi.string().optional(), address: Joi.string().trim().min(5).max(1000).required(),
         payment_method: Joi.string().valid("online", "cod", "cash").default("cod"),
         latitude: Joi.number().min(-90).max(90).required(), longitude: Joi.number().min(-180).max(180).required(),
+        customer_note: Joi.string().trim().max(500).allow("", null).messages({ "string.max": "Keep the note to 500 characters." }),
         price: Joi.any().strip(), radius: Joi.number().min(1).max(500).default(require("../utils/location").DEFAULT_RADIUS_KM),
     }).with("radius","latitude").with("radius","longitude").custom(require("../utils/location").pairedCoordinates);
     const { error, value } = schema.validate(req.body);
@@ -104,12 +105,14 @@ async function createBooking(req, res) {
     if (!providerId) return res.status(404).json({ message: "Provider not found" });
     const date = value.date.slice(0, 10);
     const method = value.payment_method === "cash" ? "cod" : value.payment_method;
-    const hashRequest = (service, day, time, address, paymentMethod, latitude, longitude, radius) =>
+    const note = value.customer_note || null;
+    // The note joins the hash only when there is one, so attempts started before notes existed still match.
+    const hashRequest = (service, day, time, address, paymentMethod, latitude, longitude, radius, customerNote) =>
         crypto.createHash("sha256").update(JSON.stringify([
             providerId, String(service), day, String(time).slice(0, 5), address,
-            paymentMethod, Number(latitude), Number(longitude), Number(radius),
+            paymentMethod, Number(latitude), Number(longitude), Number(radius), ...(customerNote ? [customerNote] : []),
         ])).digest("hex");
-    const requestHash = hashRequest(value.service_id, date, value.start_time, value.address, method, value.latitude, value.longitude, value.radius);
+    const requestHash = hashRequest(value.service_id, date, value.start_time, value.address, method, value.latitude, value.longitude, value.radius, note);
     const keyHash = rawKey && crypto.createHash("sha256").update(`${req.user.id}:${rawKey}`).digest("hex");
     const bookingId = keyHash
         ? `${keyHash.slice(0, 8)}-${keyHash.slice(8, 12)}-4${keyHash.slice(13, 16)}-a${keyHash.slice(17, 20)}-${keyHash.slice(20, 32)}`
@@ -123,7 +126,7 @@ async function createBooking(req, res) {
         const existing = rows[0];
         if (!existing) return null;
         const storedHash = existing.request_hash || hashRequest(existing.service_id, existing.date_string || String(existing.date).slice(0, 10),
-            existing.start_time, existing.address, existing.payment_method, existing.latitude, existing.longitude, existing.search_radius_km);
+            existing.start_time, existing.address, existing.payment_method, existing.latitude, existing.longitude, existing.search_radius_km, existing.customer_note);
         if (existing.provider_id !== providerId || storedHash !== requestHash) {
             throw new BookingError(409, "This booking attempt key was already used with different details");
         }
@@ -172,10 +175,10 @@ async function createBooking(req, res) {
         }
         // Re-verify schedule under the advisory lock to eliminate any race window during the payment order creation
         await require("../services/bookingSchedule").validateSchedule(client, booking);
-        const result = await client.query(`INSERT INTO bookings (booking_id,provider_id,user_id,service_id,date,start_time,end_time,status,address,price,payment_method,payment_status,razorpay_order_id,otp,completion_otp,latitude,longitude,hold_expires_at,search_radius_km,request_hash)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9,$10,'pending',$11,$12,$13,$14,$15,CASE WHEN $10::varchar='online' THEN clock_timestamp()+INTERVAL '5 minutes' ELSE NULL END,$16,$17)
+        const result = await client.query(`INSERT INTO bookings (booking_id,provider_id,user_id,service_id,date,start_time,end_time,status,address,price,payment_method,payment_status,razorpay_order_id,otp,completion_otp,latitude,longitude,hold_expires_at,search_radius_km,request_hash,customer_note)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9,$10,'pending',$11,$12,$13,$14,$15,CASE WHEN $10::varchar='online' THEN clock_timestamp()+INTERVAL '5 minutes' ELSE NULL END,$16,$17,$18)
             ON CONFLICT (booking_id) DO NOTHING RETURNING *`,
-            [bookingId,providerId,req.user.id,selected.service_id,date,booking.start_time,booking.end_time,value.address,amount/100,method,orderId,arrivalCode,completionCode,value.latitude,value.longitude,value.radius,requestHash]);
+            [bookingId,providerId,req.user.id,selected.service_id,date,booking.start_time,booking.end_time,value.address,amount/100,method,orderId,arrivalCode,completionCode,value.latitude,value.longitude,value.radius,requestHash,note]);
         if (!result.rows.length) {
             await client.query("ROLLBACK");
             const committed = await findReplay(client);
@@ -246,6 +249,8 @@ async function recordWrongCode(client, booking) {
 async function updateBookingStatus(req, res) {
     const { status, otp_provided } = req.body;
     const reason = req.body.cancellation_reason;
+    const seen = req.body.seen_date && req.body.seen_start_time
+        ? { date: String(req.body.seen_date).slice(0, 10), start_time: String(req.body.seen_start_time).slice(0, 5) } : null;
     if (status === "cancelled" && req.user.role === "provider" && reason !== undefined &&
         (typeof reason !== "string" || reason.length > 300)) {
         return res.status(400).json({ message: "Cancellation reason must be 300 characters or fewer." });
@@ -264,6 +269,11 @@ async function updateBookingStatus(req, res) {
         await client.query("BEGIN");
         const booking = await lockBooking(client, req.params.booking_id);
         assertTransition(booking, req.user, status);
+        // The customer can move a request while the provider is reading it. Accepting must mean
+        // the time they saw, not one that changed a second ago.
+        if (["confirmed", "booked"].includes(status) && seen && (seen.date !== booking.date_string || seen.start_time !== booking.start_time.slice(0, 5))) {
+            throw new BookingError(409, "The customer just changed the time. Check the new time before accepting.");
+        }
         const clock = await client.query("SELECT ($1::date + $2::time) AT TIME ZONE 'Asia/Kolkata' AS starts_at", [booking.date_string, booking.start_time]);
         const startsAt = new Date(clock.rows[0].starts_at).getTime();
         const hoursUntil = (startsAt - Date.now()) / 3600000;
@@ -403,7 +413,7 @@ async function getProviderHistory(req, res) {
             LEFT JOIN users u ON b.user_id = u.id
             LEFT JOIN services s ON s.id = b.service_id
             ${whereClause}
-            ORDER BY b.date ${type === "upcoming" ? "ASC" : "DESC"}, b.start_time DESC
+            ORDER BY b.date ${type === "upcoming" ? "ASC, b.start_time ASC" : "DESC, b.start_time DESC"}
             LIMIT $${paramCounter} OFFSET $${paramCounter + 1};`;
 
 		const [dataResult, countResult] = await Promise.all([
@@ -876,7 +886,7 @@ async function getUserHistory(req, res) {
 
 		const dataQuery = `
             SELECT b.booking_id, b.service_id, b.date, b.status, b.price, b.start_time, b.end_time, b.address, b.payment_status, b.payment_method,
-                   b.replacement_offered,
+                   b.replacement_offered, b.customer_note, b.reschedule_count,
                    COALESCE(b.completion_otp, b.otp) AS completion_otp, b.otp,
                    pu.id AS provider_id,
                    pu.custom_id AS custom_id,

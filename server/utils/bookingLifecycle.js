@@ -81,18 +81,28 @@ const lockSchedule = (client, provider, date) =>
 const activeBookingPredicate = `(status IN ('booked','confirmed','in_progress') OR (status = 'pending' AND (payment_method = 'cod' OR (payment_method = 'online' AND hold_expires_at > clock_timestamp()))))`;
 // Still ahead of the customer, by the clock where the work happens (the server runs on UTC).
 const upcomingPredicate = `(b.status = 'in_progress' OR (b.status IN ('pending','booked','confirmed') AND b.date >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date))`;
-async function lockBooking(client, bookingId) {
+/**
+ * Locks the provider's day, then the row. Pass `moveTo` to hold a second day as well: both
+ * are taken in date order, so two bookings swapping days can't wait for each other.
+ */
+async function lockBooking(client, bookingId, { moveTo } = {}) {
 	const initial = await client.query(
 		"SELECT provider_id, TO_CHAR(date, 'YYYY-MM-DD') AS date FROM bookings WHERE booking_id=$1",
 		[bookingId],
 	);
 	if (!initial.rows.length) throw new BookingError(404, "Booking not found");
-	await lockSchedule(client, initial.rows[0].provider_id, initial.rows[0].date);
+	const { provider_id: providerId, date } = initial.rows[0];
+	for (const day of [...new Set([date, moveTo ?? date])].sort()) await lockSchedule(client, providerId, day);
 	const result = await client.query(
 		"SELECT *, TO_CHAR(date, 'YYYY-MM-DD') AS date_string FROM bookings WHERE booking_id=$1 FOR UPDATE",
 		[bookingId],
 	);
 	if (!result.rows.length) throw new BookingError(404, "Booking not found");
+	// Someone moved it while we waited, so we hold the wrong day. Starting over is safe; taking
+	// another lock now, out of order, is not.
+	if (date && result.rows[0].date_string && result.rows[0].date_string !== date) {
+		throw new BookingError(409, "This booking was just moved to another day. Refresh and try again.");
+	}
 	// SELECT projections may be evaluated before FOR UPDATE finishes waiting.
 	// Read the clock in a separate statement after owning the row lock (chat also
 	// locks this row, independently of the scheduling advisory lock).

@@ -156,7 +156,7 @@ test("invalid, partial coordinates, malformed dates and unsupported parameters r
     assert.equal(f.queries.length, 0);
   }
 });
-test("both spatial and fallback paths use full precision at the radius boundary", async () => {
+test("the radius is checked at full precision, and only a rounded distance is published", async () => {
   const lng = 50.04 / 6371.00877141506 * 180 / Math.PI;
   for (const supported of [false, true]) {
     const res = await fixture([provider('outside', 0, lng), provider('inside', 0, lng - 0.001)], supported).request({
@@ -166,7 +166,8 @@ test("both spatial and fallback paths use full precision at the radius boundary"
       sort_by: 'distance'
     });
     assert.deepEqual(res.data.map(p => p.user_id), ['inside']);
-    assert.ok(res.data[0].distance_km % 0.1 !== 0);
+    assert.equal(res.data[0].distance_km, 49.9);
+    assert.ok(!("lat" in res.data[0]) && !("lng" in res.data[0]), "where a provider lives is not public");
   }
 });
 test("unknown distance stays unknown and does not receive proximity or guaranteed availability credit", async () => {

@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const c = require("../controllers/providerController");
+const timeOff = require("../controllers/timeOffController");
 const authenticate = require("../middleware/authMiddleware");
 const verifyToken = require("../middleware/verifyToken");
 const upload = require("../middleware/upload");
@@ -82,6 +83,9 @@ router.get("/v1/:id/kyc/documents/:side", verifyToken, c.viewKycDocument);
 router.put("/v1/:id/kyc", verifyToken, c.submitKyc);
 router.post("/v1/:id/kyc", verifyToken, c.submitKyc);
 router.delete("/v1/:id", authenticate, requireProviderOwnerOrAdmin, c.deleteProvider);
+router.get("/v1/:id/time-off", authenticate, requireProviderOwnerOrAdmin, timeOff.listTimeOff);
+router.post("/v1/:id/time-off", authenticate, requireProviderOwnerOrAdmin, timeOff.addTimeOff);
+router.delete("/v1/:id/time-off", authenticate, requireProviderOwnerOrAdmin, timeOff.removeTimeOff);
 
 // Provider services catalog (Strict ownership / RBAC protected)
 router.get("/v1/:id/services", authenticate, c.getProviderServices);

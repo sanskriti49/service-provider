@@ -13,6 +13,7 @@ const files = [
 	"20261231_kyc_defaults.sql",
 	"20270101_account_security.sql",
 	"20270102_admin_two_factor.sql",
+	"20270103_reschedule_and_notes.sql",
 ];
 
 const migrations = files.map((file) => {
@@ -22,6 +23,7 @@ const migrations = files.map((file) => {
 
 const lifecycleSchema = migrations.filter(({ name }) => /_booking_(lifecycle|actor_text)$/.test(name)).map(({ sql }) => sql).join("\n");
 const kycDefaultsSchema = migrations.find(({ name }) => name === "20261231_kyc_defaults").sql;
+const rescheduleSchema = migrations.find(({ name }) => name === "20270103_reschedule_and_notes").sql;
 const accountSecuritySchema = migrations.filter(({ name }) => /_(account_security|admin_two_factor)$/.test(name)).map(({ sql }) => sql).join("\n");
 
 // What each migration must have left behind, as [table, column, type, default].
@@ -35,6 +37,7 @@ const requirements = {
 	"20261231_kyc_defaults": [["providers", "is_verified", "bool", "false"], ["providers", "kyc_status", "varchar", "'pending'::character varying"]],
 	"20270101_account_security": [["user_sessions", "revoked_at"], ["users", "tokens_valid_after"], ["users", "email_verified_at"], ["users", "deleted_at"], ["admin_audit_log", "finished_at"]],
 	"20270102_admin_two_factor": [["user_two_factor", "recovery_codes"], ["user_sessions", "two_factor_at"]],
+	"20270103_reschedule_and_notes": [["bookings", "customer_note"], ["bookings", "reschedule_count"], ["bookings", "rescheduled_at"]],
 };
 
 /** Read-only. Names the migrations this code needs that the database does not have. */
@@ -87,4 +90,4 @@ async function applyPending(db, { log = console.log } = {}) {
 	}
 }
 
-module.exports = { migrations, lifecycleSchema, kycDefaultsSchema, accountSecuritySchema, pendingMigrations, applyPending };
+module.exports = { migrations, lifecycleSchema, kycDefaultsSchema, accountSecuritySchema, rescheduleSchema, pendingMigrations, applyPending };

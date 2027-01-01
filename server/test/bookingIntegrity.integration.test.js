@@ -44,9 +44,8 @@ test("booking integrity: actual controllers, PostgreSQL constraints, concurrent 
 	const { providerLedgerSchema } = require("../migrations/migrate_provider_ledger");
 	await pool.query(providerLedgerSchema.replaceAll("public.", `${schema}.`));
 	await pool.query(providerLedgerSchema.replaceAll("public.", `${schema}.`));
-	const { lifecycleSchema } = require("../migrations/pending");
-	await pool.query(lifecycleSchema.replaceAll("public.", `${schema}.`));
-	await pool.query(lifecycleSchema.replaceAll("public.", `${schema}.`));
+	const { lifecycleSchema, rescheduleSchema } = require("../migrations/pending");
+	for (const sql of [lifecycleSchema, rescheduleSchema]) for (let run = 0; run < 2; run++) await pool.query(sql.replaceAll("public.", `${schema}.`));
 	const { EventQueue } = require("../utils/eventQueue");
 	const eventQueue = new EventQueue({ db: stubDb });
 	await pool.query("CREATE FUNCTION fixture_coordinate_sync() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$");

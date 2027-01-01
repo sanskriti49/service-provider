@@ -193,11 +193,11 @@ async function confirmReplacement(req, res) {
 		do { completion = generateOtp(); } while (completion === arrival);
 		const { rows: [created] } = await client.query(`INSERT INTO bookings
 			(user_id,provider_id,service_id,date,start_time,end_time,address,latitude,longitude,search_radius_km,
-			 price,status,payment_method,payment_status,otp,completion_otp,replaces_booking_id)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending','cod','pending',$12,$13,$14)
+			 price,status,payment_method,payment_status,otp,completion_otp,replaces_booking_id,customer_note)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending','cod','pending',$12,$13,$14,$15)
 			RETURNING booking_id,status`, [req.user.id, booking.provider_id, booking.service_id, booking.date,
 			booking.start_time, booking.end_time, original.address, booking.latitude, booking.longitude,
-			booking.radius, price / 100, arrival, completion, original.booking_id]);
+			booking.radius, price / 100, arrival, completion, original.booking_id, original.customer_note ?? null]);
 		await financialLedger.ensureBookingSnapshot(
 			client,
 			{
